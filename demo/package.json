@@ -8,9 +8,9 @@
   },
   "dependencies": {
     "@speakai/ui": "file:..",
-    "next": "^15.0.0",
+    "next": "^16.5.1",
     "next-themes": "^0.4.0",
-    "postcss": "^8.5.0",
+    "postcss": "^8.5.34",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwindcss": "^4.2.0",
@@ -22,5 +22,10 @@
     "@types/node": "25.5.0",
     "@types/react": "^19.1.0",
     "typescript": "^5.8.0"
+  },
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
   }
 }

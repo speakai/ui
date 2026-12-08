@@ -529,7 +529,7 @@
     "@vitejs/plugin-react": "^6.0.1",
     "jest-axe": "^10.0.0",
     "jsdom": "^31.0.0",
-    "postcss": "^8.5.8",
+    "postcss": "^8.5.34",
     "prosemirror-commands": "^1.7.2",
     "prosemirror-history": "^1.5.1",
     "prosemirror-keymap": "^1.2.3",
@@ -562,5 +562,10 @@
     "speak-ai"
   ],
   "license": "MIT",
-  "homepage": "https://speakai.github.io/ui"
+  "homepage": "https://speakai.github.io/ui",
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
+  }
 }
