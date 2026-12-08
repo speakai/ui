@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.38.3 (2026-12-08)
+
+- fix(ci): publish to npm with trusted publishing (#107)
+
 ## v0.38.2 (2026-11-24)
 
 - docs: move the AI coding tool guide from CLAUDE.md to AGENTS.md (#105)
