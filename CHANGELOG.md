@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.38.4 (2026-12-09)
+
+- chore(deps): close open Dependabot alerts (next 16 in demo, postcss, vite, zod, esbuild) (#108)
+
 ## v0.38.3 (2026-12-08)
 
 - fix(ci): publish to npm with trusted publishing (#107)
