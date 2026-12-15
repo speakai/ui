@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.39.0 (2026-12-15)
+
+- feat(dashboards): 3-line table text with Read more only when cut off (#109)
+
 ## v0.38.4 (2026-12-09)
 
 - chore(deps): close open Dependabot alerts (next 16 in demo, postcss, vite, zod, esbuild) (#108)
