@@ -402,9 +402,8 @@ function TablePager({ page, pageSize, total, labels, onPageChange, onPageSizeCha
 /**
  * Clamped preview of a wrapping text cell with the full text in a popover, so
  * narrative fields (briefs, summaries, coaching notes) keep table rows scannable.
- * The popover renders in the page body so the table's scroll container never
- * clips it. Clicks and keys inside stop propagating so they never fire the
- * row's openMedia navigation.
+ * The trigger stops click propagation so opening it never fires the row's
+ * openMedia navigation.
  */
 function ClampedTextCell({
   text,
@@ -441,21 +440,12 @@ function ClampedTextCell({
         {text}
       </span>
       {(clamped || open) && (
-        // React events from the portalled popover still bubble through this span.
-        // Only Enter and Space stop here, the keys a clickable row acts on; Escape
-        // must reach the popover's document listener.
-        <span
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") e.stopPropagation();
-          }}
-        >
+        <span onClick={(e) => e.stopPropagation()}>
           <Popover
             open={open}
             onOpenChange={setOpen}
             side="bottom"
             align="start"
-            portal
             trigger={
               <button
                 type="button"

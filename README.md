@@ -1891,9 +1891,6 @@ Positioned content panel. Supports controlled and uncontrolled modes.
 | `align` | `"start" \| "center" \| "end"` | `"center"` | No |
 | `open` | `boolean` | — | No |
 | `onOpenChange` | `(open: boolean) => void` | — | No |
-| `portal` | `boolean` | `false` | No |
-
-Set `portal` when the trigger sits inside a scroll container or a parent that clips overflow (a table, for example). The content then renders in `document.body`, flips to the other side when it does not fit and shifts to stay on screen. Focus moves into it on open and back to the trigger on Escape or Tab out.
 
 ---
 
