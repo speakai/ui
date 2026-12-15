@@ -409,7 +409,9 @@ describe("TableWidget long text", () => {
 
   const FITS = "a".repeat(200);
   const CUT = "b".repeat(200);
-  const SHORT = "c".repeat(140);
+  const SHORT = "c".repeat(24);
+  /** Medium text, under the wide-column cut-off, that still wraps past 3 lines in a narrow column. */
+  const MEDIUM = "d".repeat(120);
   /** Replaces ResizeObserver with a fake that records each instance's callback and targets. */
   const mockResizeObservers = () => {
     const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
@@ -443,6 +445,16 @@ describe("TableWidget long text", () => {
     expect(screen.getByText(FITS)).toHaveClass("line-clamp-3");
     expect(screen.getByText(CUT)).toHaveClass("line-clamp-3");
     expect(screen.getByText(SHORT)).not.toHaveClass("line-clamp-3");
+  });
+
+  it("clamps a medium text cell that overflows a narrow column and shows Read more", () => {
+    overflow.add(MEDIUM);
+    render(
+      <TableWidget data={noteData(MEDIUM)} isLoading={false} isError={false} config={{}} labels={LABELS} />,
+    );
+    expect(screen.getByText(MEDIUM)).toHaveClass("line-clamp-3");
+    const cell = screen.getByText(MEDIUM).closest("td") as HTMLElement;
+    expect(within(cell).getByRole("button", { name: "Read more" })).toBeInTheDocument();
   });
 
   it("opens the full text from Read more without firing the row click", async () => {

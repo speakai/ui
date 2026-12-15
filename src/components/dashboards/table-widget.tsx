@@ -82,7 +82,7 @@ export interface TableWidgetLabels {
   searchPlaceholder: string;
   nameHeader: string;
   totalCaption?: string;
-  /** Trigger label on clamped long-text cells. Defaults to "Read more". */
+  /** Trigger label on clamped text cells. Defaults to "Read more". */
   readMore?: string;
   /** Pager: rows-per-page select label. Defaults to "Rows per page". */
   rowsPerPage?: string;
@@ -187,13 +187,12 @@ function toCard(
   };
 }
 
-/**
- * Text cells longer than this get a 16rem to 28rem column clamped to 3 lines. "Read more"
- * shows only when the clamp actually cuts the text, which depends on the column width.
- */
-const LONG_TEXT_LIMIT = 140;
 /** Text cells up to this length render on one line (dates, outcomes, stage names). */
 const SHORT_TEXT_LIMIT = 24;
+/** Text cells past this length get a wider 16rem to 28rem column. */
+const LONG_TEXT_LIMIT = 140;
+/** Minimum width of a text column, for wrapping and empty cells alike. */
+const TEXT_COLUMN_MIN_WIDTH = "min-w-[12rem]";
 
 /** Rows per page when the config sets none. */
 const DEFAULT_PAGE_SIZE = 25;
@@ -273,7 +272,7 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 type ClampObserve = (element: HTMLElement, onResize: () => void) => () => void;
 
 /**
- * One ResizeObserver per table for every clamped long text cell, so a 100-row
+ * One ResizeObserver per table for every clamped text cell, so a 100-row
  * page does not create 100 observers. Updates run in flushSync because
  * ResizeObserver callbacks fire before paint: the Read more button appears or
  * disappears in the same frame as the resize, with no flicker.
@@ -399,17 +398,20 @@ function TablePager({ page, pageSize, total, labels, onPageChange, onPageSizeCha
 }
 
 /**
- * Clamped preview of a long text cell with the full text in a popover, so
+ * Clamped preview of a wrapping text cell with the full text in a popover, so
  * narrative fields (briefs, summaries, coaching notes) keep table rows scannable.
  * The trigger stops click propagation so opening it never fires the row's
  * openMedia navigation.
  */
-function LongTextCell({
+function ClampedTextCell({
   text,
+  wide,
   readMoreLabel,
   observe,
 }: {
   text: string;
+  /** Long narrative text gets a wider, capped column. */
+  wide: boolean;
   readMoreLabel: string;
   observe: ClampObserve;
 }) {
@@ -431,7 +433,7 @@ function LongTextCell({
   }, [observe]);
 
   return (
-    <div className="min-w-[16rem] max-w-md">
+    <div className={wide ? "min-w-[16rem] max-w-md" : TEXT_COLUMN_MIN_WIDTH}>
       <span ref={textRef} className="line-clamp-3 whitespace-pre-line">
         {text}
       </span>
@@ -717,24 +719,20 @@ export function TableWidget({
                           ? resolveThresholdStatus(cell, column.thresholds)
                           : null;
                       const formatted = formatCell(cell, column.format);
-                      const isLongText =
-                        typeof cell === "string" && cell.length > LONG_TEXT_LIMIT;
-                      // Numbers, dates and short labels never wrap; medium text keeps a
-                      // readable width so a two-word objection is not stacked three high.
-                      const sizing =
-                        typeof cell === "number" || (typeof cell === "string" && cell.length <= SHORT_TEXT_LIMIT)
-                          ? "whitespace-nowrap"
-                          : isLongText
-                            ? undefined
-                            : "min-w-[12rem]";
+                      // Numbers, dates and short labels never wrap; every longer text
+                      // wraps, so it is clamped and measured for Read more.
+                      const wraps = typeof cell === "string" && cell.length > SHORT_TEXT_LIMIT;
+                      // An empty cell keeps a text column's minimum width.
+                      const sizing = wraps ? undefined : cell == null ? TEXT_COLUMN_MIN_WIDTH : "whitespace-nowrap";
                       return (
                         <TableCell
                           key={colIndex}
                           className={cn("align-top", sizing, match && THRESHOLD_TEXT_CLASS[match.status])}
                         >
-                          {isLongText ? (
-                            <LongTextCell
+                          {wraps ? (
+                            <ClampedTextCell
                               text={formatted}
+                              wide={cell.length > LONG_TEXT_LIMIT}
                               readMoreLabel={labels.readMore ?? "Read more"}
                               observe={observeClamp}
                             />
