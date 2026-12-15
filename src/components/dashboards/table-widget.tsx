@@ -5,7 +5,8 @@
  * user-facing strings are injected via `labels`.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import type { DashboardProfileImageShape } from "@speakai/shared";
 import { cn } from "../../utils/cn";
 import {
@@ -186,7 +187,10 @@ function toCard(
   };
 }
 
-/** Text cells longer than this clamp to a preview with a read-more popover. */
+/**
+ * Text cells longer than this get a fixed-width column clamped to 3 lines. "Read more"
+ * shows only when the clamp actually cuts the text, which depends on the column width.
+ */
 const LONG_TEXT_LIMIT = 140;
 /** Text cells up to this length render on one line (dates, outcomes, stage names). */
 const SHORT_TEXT_LIMIT = 24;
@@ -263,6 +267,57 @@ function useMirroredScrollbar(tableRef: RefObject<HTMLTableElement | null>, revi
   return { topRef, scrollWidth, overflows, onTopScroll };
 }
 
+// useLayoutEffect warns in SSR, so the server falls back to useEffect.
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+type ClampObserve = (element: HTMLElement, onResize: () => void) => () => void;
+
+/**
+ * One ResizeObserver per table for every clamped long text cell, so a 100-row
+ * page does not create 100 observers. Updates run in flushSync because
+ * ResizeObserver callbacks fire before paint: the Read more button appears or
+ * disappears in the same frame as the resize, with no flicker.
+ */
+function useClampObserver(): ClampObserve {
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const callbacks = useRef(new Map<Element, () => void>());
+
+  // Cells register in their own layout effects, which run before this
+  // component's effects, so the observer is created on first use.
+  const observe = useCallback<ClampObserve>((element, onResize) => {
+    if (typeof ResizeObserver === "undefined") return () => {};
+    if (!observerRef.current) {
+      observerRef.current = new ResizeObserver((entries) => {
+        flushSync(() => {
+          for (const entry of entries) callbacks.current.get(entry.target)?.();
+        });
+      });
+    }
+    const observer = observerRef.current;
+    callbacks.current.set(element, onResize);
+    observer.observe(element);
+    return () => {
+      callbacks.current.delete(element);
+      observer.unobserve(element);
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      observerRef.current?.disconnect();
+      observerRef.current = null;
+    },
+    [],
+  );
+
+  return observe;
+}
+
+/** True when the clamp hides text. The 1px allowance absorbs subpixel rounding; a hidden line is far taller. */
+function isClamped(element: HTMLElement): boolean {
+  return element.scrollHeight > element.clientHeight + 1;
+}
+
 interface TablePagerProps {
   page: number;
   pageSize: number;
@@ -294,7 +349,7 @@ function TablePager({ page, pageSize, total, labels, onPageChange, onPageSizeCha
         <select
           value={pageSize}
           onChange={(e) => onPageSizeChange(Number(e.target.value))}
-          className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-8 rounded-md border border-border bg-background pl-2 pr-7 text-xs text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         >
           {sizeOptions.map((size) => (
             <option key={size} value={size}>
@@ -334,28 +389,55 @@ function TablePager({ page, pageSize, total, labels, onPageChange, onPageSizeCha
  * The trigger stops click propagation so opening it never fires the row's
  * openMedia navigation.
  */
-function LongTextCell({ text, readMoreLabel }: { text: string; readMoreLabel: string }) {
+function LongTextCell({
+  text,
+  readMoreLabel,
+  observe,
+}: {
+  text: string;
+  readMoreLabel: string;
+  observe: ClampObserve;
+}) {
+  const textRef = useRef<HTMLSpanElement | null>(null);
+  const [clamped, setClamped] = useState(false);
+
+  // Measured before paint, so the first frame already shows or hides Read more.
+  useIsoLayoutEffect(() => {
+    const element = textRef.current;
+    if (element) setClamped(isClamped(element));
+  }, [text]);
+
+  useIsoLayoutEffect(() => {
+    const element = textRef.current;
+    if (!element) return;
+    return observe(element, () => setClamped(isClamped(element)));
+  }, [observe]);
+
   return (
     <div className="min-w-[16rem] max-w-md">
-      <span className="line-clamp-2 whitespace-pre-line">{text}</span>
-      <span onClick={(e) => e.stopPropagation()}>
-        <Popover
-          side="bottom"
-          align="start"
-          trigger={
-            <button
-              type="button"
-              className="mt-1 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {readMoreLabel}
-            </button>
-          }
-        >
-          <div className="max-h-72 w-80 max-w-[80vw] overflow-y-auto whitespace-pre-line p-1 text-sm text-popover-foreground">
-            {text}
-          </div>
-        </Popover>
+      <span ref={textRef} className="line-clamp-3 whitespace-pre-line">
+        {text}
       </span>
+      {clamped && (
+        <span onClick={(e) => e.stopPropagation()}>
+          <Popover
+            side="bottom"
+            align="start"
+            trigger={
+              <button
+                type="button"
+                className="mt-1 text-xs font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {readMoreLabel}
+              </button>
+            }
+          >
+            <div className="max-h-72 w-80 max-w-[80vw] overflow-y-auto whitespace-pre-line p-1 text-sm text-popover-foreground">
+              {text}
+            </div>
+          </Popover>
+        </span>
+      )}
     </div>
   );
 }
@@ -394,6 +476,7 @@ export function TableWidget({
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(() => normalizePageSize(config.pageSize));
+  const observeClamp = useClampObserver();
   const tableRef = useRef<HTMLTableElement | null>(null);
   const { topRef, scrollWidth, overflows, onTopScroll } = useMirroredScrollbar(tableRef, data);
 
@@ -634,6 +717,7 @@ export function TableWidget({
                             <LongTextCell
                               text={formatted}
                               readMoreLabel={labels.readMore ?? "Read more"}
+                              observe={observeClamp}
                             />
                           ) : (
                             formatted

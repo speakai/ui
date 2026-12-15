@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -381,6 +381,109 @@ describe("TableWidget pagination", () => {
     expect(screen.getByText("Lignes par page")).toBeInTheDocument();
     expect(screen.getByLabelText("Suivant")).toBeInTheDocument();
     expect(screen.getByText("1 à 25 sur 30")).toBeInTheDocument();
+  });
+});
+
+describe("TableWidget long text", () => {
+  // jsdom has no layout: a clamped cell reports a taller scrollHeight than
+  // clientHeight while `overflow.has(text)`.
+  const overflow = new Set<string>();
+  const CLIENT_HEIGHT = 60;
+  beforeEach(() => {
+    overflow.clear();
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+      configurable: true,
+      get: () => CLIENT_HEIGHT,
+    });
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return overflow.has(this.textContent ?? "") ? CLIENT_HEIGHT + 20 : CLIENT_HEIGHT;
+      },
+    });
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+  });
+
+  const FITS = "a".repeat(200);
+  const CUT = "b".repeat(200);
+  const SHORT = "c".repeat(140);
+  const noteData = (...notes: string[]): TableWidgetData => ({
+    columns: [{ header: "Notes" }],
+    rows: notes.map((note, i) => ({ name: `Row ${i + 1}`, mediaId: `m${i + 1}`, cells: [note] })),
+    total: notes.length,
+  });
+
+  it("clamps long text to 3 lines and shows Read more only on cells whose text is cut off", () => {
+    overflow.add(CUT);
+    render(
+      <TableWidget data={noteData(FITS, CUT, SHORT)} isLoading={false} isError={false} config={{}} labels={LABELS} />,
+    );
+    expect(screen.getAllByRole("button", { name: "Read more" })).toHaveLength(1);
+    const cutCell = screen.getByText(CUT).closest("td") as HTMLElement;
+    expect(within(cutCell).getByRole("button", { name: "Read more" })).toBeInTheDocument();
+    expect(screen.getByText(FITS)).toHaveClass("line-clamp-3");
+    expect(screen.getByText(CUT)).toHaveClass("line-clamp-3");
+    expect(screen.getByText(SHORT)).not.toHaveClass("line-clamp-3");
+  });
+
+  it("opens the full text from Read more without firing the row click", async () => {
+    overflow.add(CUT);
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    render(
+      <TableWidget
+        data={noteData(CUT)}
+        isLoading={false}
+        isError={false}
+        config={{ rowClick: "openMedia" }}
+        labels={LABELS}
+        onRowClick={onRowClick}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Read more" }));
+    expect(screen.getAllByText(CUT)).toHaveLength(2);
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+
+  it("re-checks every cell through one ResizeObserver per table", () => {
+    const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
+    const original = window.ResizeObserver;
+    window.ResizeObserver = class {
+      targets: Element[] = [];
+      constructor(callback: ResizeObserverCallback) {
+        observers.push({ callback, targets: this.targets });
+      }
+      observe(target: Element) {
+        this.targets.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      render(
+        <TableWidget data={noteData(FITS, CUT)} isLoading={false} isError={false} config={{}} labels={LABELS} />,
+      );
+      const clampObservers = observers.filter((o) => o.targets.some((t) => t.classList.contains("line-clamp-3")));
+      expect(clampObservers).toHaveLength(1);
+      expect(clampObservers[0].targets).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: "Read more" })).toBeNull();
+
+      // The column narrows: the clamp now cuts the text.
+      overflow.add(CUT);
+      act(() => {
+        const { callback, targets } = clampObservers[0];
+        callback(
+          targets.map((target) => ({ target }) as ResizeObserverEntry),
+          {} as ResizeObserver,
+        );
+      });
+      expect(screen.getAllByRole("button", { name: "Read more" })).toHaveLength(1);
+    } finally {
+      window.ResizeObserver = original;
+    }
   });
 });
 
