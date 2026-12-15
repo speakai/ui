@@ -22,7 +22,7 @@ import {
 import { AVATAR_SHAPE_PROPS, Avatar } from "../Avatar";
 import { Popover } from "../Popover";
 import { WidgetError, WidgetEmpty } from "./widget-states";
-import { BarChart3Icon } from "./icons";
+import { BarChart3Icon, ChevronDownIcon } from "./icons";
 import {
   resolveThresholdStatus,
   THRESHOLD_TEXT_CLASS,
@@ -189,7 +189,7 @@ function toCard(
 
 /** Text cells up to this length render on one line (dates, outcomes, stage names). */
 const SHORT_TEXT_LIMIT = 24;
-/** Text cells past this length get a wider 16rem to 28rem column. */
+/** Text cells past this length get a wider 16rem to 28rem column (uncapped in the last column). */
 const LONG_TEXT_LIMIT = 140;
 /** Minimum width of a text column, for wrapping and empty cells alike. */
 const TEXT_COLUMN_MIN_WIDTH = "min-w-[12rem]";
@@ -360,17 +360,24 @@ function TablePager({ page, pageSize, total, labels, onPageChange, onPageSizeCha
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
       <label className="flex items-center gap-2">
         <span>{labels.rowsPerPage ?? "Rows per page"}</span>
-        <select
-          value={pageSize}
-          onChange={(e) => onPageSizeChange(Number(e.target.value))}
-          className="h-8 rounded-md border border-border bg-background pl-2 pr-7 text-xs text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {sizeOptions.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </select>
+        {/* A native <select> keeps keyboard and screen reader behaviour. The browser arrow is hidden so
+            the chevron matches the dashboard filter selects: same icon, size, colour and right inset
+            (the select's padding plus its 1px border, since the chevron sits on the borderless wrapper).
+            Plain px insets and my-auto centring keep every class in the generated safelist. */}
+        <span className="relative inline-flex">
+          <select
+            value={pageSize}
+            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+            className="h-8 appearance-none rounded-md border border-border bg-background pl-2 pr-7 text-xs text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring sm:pl-3 sm:pr-9"
+          >
+            {sizeOptions.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+          <ChevronDownIcon className="pointer-events-none absolute inset-y-0 right-[9px] my-auto h-3.5 w-3.5 text-muted-foreground sm:right-[13px] sm:h-4 sm:w-4" />
+        </span>
       </label>
       <div className="flex items-center gap-2">
         <span aria-live="polite">{summary}</span>
@@ -406,12 +413,18 @@ function TablePager({ page, pageSize, total, labels, onPageChange, onPageSizeCha
 function ClampedTextCell({
   text,
   wide,
+  lastColumn,
   readMoreLabel,
   observe,
 }: {
   text: string;
   /** Long narrative text gets a wider, capped column. */
   wide: boolean;
+  /**
+   * In the last column the wide text drops its 28rem cap and fills the cell, since
+   * no later column can be squeezed and the cap would only leave an empty band.
+   */
+  lastColumn: boolean;
   readMoreLabel: string;
   observe: ClampObserve;
 }) {
@@ -433,7 +446,7 @@ function ClampedTextCell({
   }, [observe]);
 
   return (
-    <div className={wide ? "min-w-[16rem] max-w-md" : TEXT_COLUMN_MIN_WIDTH}>
+    <div className={wide ? cn("min-w-[16rem]", !lastColumn && "max-w-md") : TEXT_COLUMN_MIN_WIDTH}>
       <span ref={textRef} className="line-clamp-3 whitespace-pre-line">
         {text}
       </span>
@@ -733,6 +746,7 @@ export function TableWidget({
                             <ClampedTextCell
                               text={formatted}
                               wide={cell.length > LONG_TEXT_LIMIT}
+                              lastColumn={colIndex === columns.length - 1}
                               readMoreLabel={labels.readMore ?? "Read more"}
                               observe={observeClamp}
                             />

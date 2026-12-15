@@ -457,6 +457,22 @@ describe("TableWidget long text", () => {
     expect(within(cell).getByRole("button", { name: "Read more" })).toBeInTheDocument();
   });
 
+  it("lets long text in the last column fill its cell but caps it in an earlier column", () => {
+    const earlier = "e".repeat(200);
+    const last = "f".repeat(200);
+    const data: TableWidgetData = {
+      columns: [{ header: "Summary" }, { header: "Notes" }],
+      rows: [{ name: "Row 1", cells: [earlier, last] }],
+      total: 1,
+    };
+    render(<TableWidget data={data} isLoading={false} isError={false} config={{}} labels={LABELS} />);
+    const earlierWrapper = screen.getByText(earlier).parentElement as HTMLElement;
+    const lastWrapper = screen.getByText(last).parentElement as HTMLElement;
+    expect(earlierWrapper).toHaveClass("min-w-[16rem]", "max-w-md");
+    expect(lastWrapper).toHaveClass("min-w-[16rem]");
+    expect(lastWrapper).not.toHaveClass("max-w-md");
+  });
+
   it("opens the full text from Read more without firing the row click", async () => {
     overflow.add(CUT);
     const user = userEvent.setup();
