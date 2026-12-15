@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.39.1 (2026-12-15)
+
+- fix(dashboards): clamp every wrapping table cell to 3 lines (#110)
+
 ## v0.39.0 (2026-12-15)
 
 - feat(dashboards): 3-line table text with Read more only when cut off (#109)
