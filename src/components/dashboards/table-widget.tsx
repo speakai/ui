@@ -82,7 +82,7 @@ export interface TableWidgetLabels {
   searchPlaceholder: string;
   nameHeader: string;
   totalCaption?: string;
-  /** Trigger label on clamped long-text cells. Defaults to "Read more". */
+  /** Trigger label on clamped text cells. Defaults to "Read more". */
   readMore?: string;
   /** Pager: rows-per-page select label. Defaults to "Rows per page". */
   rowsPerPage?: string;
@@ -189,12 +189,10 @@ function toCard(
 
 /** Text cells up to this length render on one line (dates, outcomes, stage names). */
 const SHORT_TEXT_LIMIT = 24;
-/**
- * Every longer text cell wraps, so it is clamped to 3 lines with "Read more" shown only
- * when the clamp actually cuts the text, which depends on the column width. Cells past
- * this length also get a wider 16rem to 28rem column; shorter ones keep at least 12rem.
- */
+/** Text cells past this length get a wider 16rem to 28rem column. */
 const LONG_TEXT_LIMIT = 140;
+/** Minimum width of a text column, for wrapping and empty cells alike. */
+const TEXT_COLUMN_MIN_WIDTH = "min-w-[12rem]";
 
 /** Rows per page when the config sets none. */
 const DEFAULT_PAGE_SIZE = 25;
@@ -274,7 +272,7 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 type ClampObserve = (element: HTMLElement, onResize: () => void) => () => void;
 
 /**
- * One ResizeObserver per table for every clamped long text cell, so a 100-row
+ * One ResizeObserver per table for every clamped text cell, so a 100-row
  * page does not create 100 observers. Updates run in flushSync because
  * ResizeObserver callbacks fire before paint: the Read more button appears or
  * disappears in the same frame as the resize, with no flicker.
@@ -435,7 +433,7 @@ function ClampedTextCell({
   }, [observe]);
 
   return (
-    <div className={wide ? "min-w-[16rem] max-w-md" : "min-w-[12rem]"}>
+    <div className={wide ? "min-w-[16rem] max-w-md" : TEXT_COLUMN_MIN_WIDTH}>
       <span ref={textRef} className="line-clamp-3 whitespace-pre-line">
         {text}
       </span>
@@ -725,7 +723,7 @@ export function TableWidget({
                       // wraps, so it is clamped and measured for Read more.
                       const wraps = typeof cell === "string" && cell.length > SHORT_TEXT_LIMIT;
                       // An empty cell keeps a text column's minimum width.
-                      const sizing = wraps ? undefined : cell == null ? "min-w-[12rem]" : "whitespace-nowrap";
+                      const sizing = wraps ? undefined : cell == null ? TEXT_COLUMN_MIN_WIDTH : "whitespace-nowrap";
                       return (
                         <TableCell
                           key={colIndex}
