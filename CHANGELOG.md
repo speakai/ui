@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.39.2 (2026-12-15)
+
+- fix(dashboards): rows-per-page chevron and full-width last text column (#111)
+
 ## v0.39.1 (2026-12-15)
 
 - fix(dashboards): clamp every wrapping table cell to 3 lines (#110)
