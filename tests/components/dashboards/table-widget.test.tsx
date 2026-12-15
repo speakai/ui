@@ -410,6 +410,22 @@ describe("TableWidget long text", () => {
   const FITS = "a".repeat(200);
   const CUT = "b".repeat(200);
   const SHORT = "c".repeat(140);
+  /** Replaces ResizeObserver with a fake that records each instance's callback and targets. */
+  const mockResizeObservers = () => {
+    const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
+    window.ResizeObserver = class {
+      targets: Element[] = [];
+      constructor(callback: ResizeObserverCallback) {
+        observers.push({ callback, targets: this.targets });
+      }
+      observe(target: Element) {
+        this.targets.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    return observers;
+  };
   const noteData = (...notes: string[]): TableWidgetData => ({
     columns: [{ header: "Notes" }],
     rows: notes.map((note, i) => ({ name: `Row ${i + 1}`, mediaId: `m${i + 1}`, cells: [note] })),
@@ -466,20 +482,60 @@ describe("TableWidget long text", () => {
     }
   });
 
-  it("re-checks every cell through one ResizeObserver per table", () => {
-    const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
+  it("re-checks cells once fonts are ready, for a font that loaded before the listener was added", async () => {
+    let resolveReady: () => void = () => {};
+    const fonts = Object.assign(new EventTarget(), {
+      ready: new Promise<void>((resolve) => {
+        resolveReady = resolve;
+      }),
+    });
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    try {
+      render(
+        <TableWidget data={noteData(CUT)} isLoading={false} isError={false} config={{}} labels={LABELS} />,
+      );
+      expect(screen.queryByRole("button", { name: "Read more" })).toBeNull();
+      overflow.add(CUT);
+      await act(async () => {
+        resolveReady();
+        await fonts.ready;
+      });
+      expect(screen.getByRole("button", { name: "Read more" })).toBeInTheDocument();
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
+  });
+
+  it("keeps an open Read more popover when a resize makes the text fit", async () => {
     const original = window.ResizeObserver;
-    window.ResizeObserver = class {
-      targets: Element[] = [];
-      constructor(callback: ResizeObserverCallback) {
-        observers.push({ callback, targets: this.targets });
-      }
-      observe(target: Element) {
-        this.targets.push(target);
-      }
-      unobserve() {}
-      disconnect() {}
-    } as unknown as typeof ResizeObserver;
+    const observers = mockResizeObservers();
+    try {
+      overflow.add(CUT);
+      const user = userEvent.setup();
+      render(
+        <TableWidget data={noteData(CUT)} isLoading={false} isError={false} config={{}} labels={LABELS} />,
+      );
+      await user.click(screen.getByRole("button", { name: "Read more" }));
+      expect(screen.getAllByText(CUT)).toHaveLength(2);
+
+      // The column widens: the text now fits, but the open popover stays.
+      overflow.delete(CUT);
+      const clampObserver = observers.find((o) => o.targets.some((t) => t.classList.contains("line-clamp-3")));
+      act(() => {
+        clampObserver?.callback(
+          clampObserver.targets.map((target) => ({ target }) as ResizeObserverEntry),
+          {} as ResizeObserver,
+        );
+      });
+      expect(screen.getAllByText(CUT)).toHaveLength(2);
+    } finally {
+      window.ResizeObserver = original;
+    }
+  });
+
+  it("re-checks every cell through one ResizeObserver per table", () => {
+    const original = window.ResizeObserver;
+    const observers = mockResizeObservers();
     try {
       render(
         <TableWidget data={noteData(FITS, CUT)} isLoading={false} isError={false} config={{}} labels={LABELS} />,

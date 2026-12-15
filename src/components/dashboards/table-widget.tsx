@@ -188,7 +188,7 @@ function toCard(
 }
 
 /**
- * Text cells longer than this get a fixed-width column clamped to 3 lines. "Read more"
+ * Text cells longer than this get a 16rem to 28rem column clamped to 3 lines. "Read more"
  * shows only when the clamp actually cuts the text, which depends on the column width.
  */
 const LONG_TEXT_LIMIT = 140;
@@ -304,14 +304,21 @@ function useClampObserver(): ClampObserve {
 
   // A web font that loads after first paint can change whether text overflows
   // while the clamped box keeps its 3-line height, which the observer misses.
+  // `ready` covers a font that finished between the cells' measure and this effect,
+  // when its loadingdone event already fired.
   useEffect(() => {
     const fonts = typeof document === "undefined" ? undefined : document.fonts;
-    const recheck = () =>
+    let active = true;
+    const recheck = () => {
+      if (!active) return;
       flushSync(() => {
         for (const onResize of callbacks.current.values()) onResize();
       });
+    };
     fonts?.addEventListener?.("loadingdone", recheck);
+    fonts?.ready?.then(recheck, () => {});
     return () => {
+      active = false;
       fonts?.removeEventListener?.("loadingdone", recheck);
       observerRef.current?.disconnect();
       observerRef.current = null;
@@ -408,6 +415,8 @@ function LongTextCell({
 }) {
   const textRef = useRef<HTMLSpanElement | null>(null);
   const [clamped, setClamped] = useState(false);
+  // Keeps an open popover mounted when a resize makes the text fit.
+  const [open, setOpen] = useState(false);
 
   // Measured before paint, so the first frame already shows or hides Read more.
   useIsoLayoutEffect(() => {
@@ -426,9 +435,11 @@ function LongTextCell({
       <span ref={textRef} className="line-clamp-3 whitespace-pre-line">
         {text}
       </span>
-      {clamped && (
+      {(clamped || open) && (
         <span onClick={(e) => e.stopPropagation()}>
           <Popover
+            open={open}
+            onOpenChange={setOpen}
             side="bottom"
             align="start"
             trigger={
