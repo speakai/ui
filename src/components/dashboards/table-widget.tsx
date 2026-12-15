@@ -187,13 +187,14 @@ function toCard(
   };
 }
 
-/**
- * Text cells longer than this get a 16rem to 28rem column clamped to 3 lines. "Read more"
- * shows only when the clamp actually cuts the text, which depends on the column width.
- */
-const LONG_TEXT_LIMIT = 140;
 /** Text cells up to this length render on one line (dates, outcomes, stage names). */
 const SHORT_TEXT_LIMIT = 24;
+/**
+ * Every longer text cell wraps, so it is clamped to 3 lines with "Read more" shown only
+ * when the clamp actually cuts the text, which depends on the column width. Cells past
+ * this length also get a wider 16rem to 28rem column; shorter ones keep at least 12rem.
+ */
+const LONG_TEXT_LIMIT = 140;
 
 /** Rows per page when the config sets none. */
 const DEFAULT_PAGE_SIZE = 25;
@@ -399,17 +400,21 @@ function TablePager({ page, pageSize, total, labels, onPageChange, onPageSizeCha
 }
 
 /**
- * Clamped preview of a long text cell with the full text in a popover, so
+ * Clamped preview of a wrapping text cell with the full text in a popover, so
  * narrative fields (briefs, summaries, coaching notes) keep table rows scannable.
- * The trigger stops click propagation so opening it never fires the row's
- * openMedia navigation.
+ * The popover renders in the page body so the table's scroll container never
+ * clips it. Clicks and keys inside stop propagating so they never fire the
+ * row's openMedia navigation.
  */
-function LongTextCell({
+function ClampedTextCell({
   text,
+  wide,
   readMoreLabel,
   observe,
 }: {
   text: string;
+  /** Long narrative text gets a wider, capped column. */
+  wide: boolean;
   readMoreLabel: string;
   observe: ClampObserve;
 }) {
@@ -431,17 +436,26 @@ function LongTextCell({
   }, [observe]);
 
   return (
-    <div className="min-w-[16rem] max-w-md">
+    <div className={wide ? "min-w-[16rem] max-w-md" : "min-w-[12rem]"}>
       <span ref={textRef} className="line-clamp-3 whitespace-pre-line">
         {text}
       </span>
       {(clamped || open) && (
-        <span onClick={(e) => e.stopPropagation()}>
+        // React events from the portalled popover still bubble through this span.
+        // Only Enter and Space stop here, the keys a clickable row acts on; Escape
+        // must reach the popover's document listener.
+        <span
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") e.stopPropagation();
+          }}
+        >
           <Popover
             open={open}
             onOpenChange={setOpen}
             side="bottom"
             align="start"
+            portal
             trigger={
               <button
                 type="button"
@@ -717,24 +731,20 @@ export function TableWidget({
                           ? resolveThresholdStatus(cell, column.thresholds)
                           : null;
                       const formatted = formatCell(cell, column.format);
-                      const isLongText =
-                        typeof cell === "string" && cell.length > LONG_TEXT_LIMIT;
-                      // Numbers, dates and short labels never wrap; medium text keeps a
-                      // readable width so a two-word objection is not stacked three high.
-                      const sizing =
-                        typeof cell === "number" || (typeof cell === "string" && cell.length <= SHORT_TEXT_LIMIT)
-                          ? "whitespace-nowrap"
-                          : isLongText
-                            ? undefined
-                            : "min-w-[12rem]";
+                      // Numbers, dates and short labels never wrap; every longer text
+                      // wraps, so it is clamped and measured for Read more.
+                      const wraps = typeof cell === "string" && cell.length > SHORT_TEXT_LIMIT;
+                      // An empty cell keeps a text column's minimum width.
+                      const sizing = wraps ? undefined : cell == null ? "min-w-[12rem]" : "whitespace-nowrap";
                       return (
                         <TableCell
                           key={colIndex}
                           className={cn("align-top", sizing, match && THRESHOLD_TEXT_CLASS[match.status])}
                         >
-                          {isLongText ? (
-                            <LongTextCell
+                          {wraps ? (
+                            <ClampedTextCell
                               text={formatted}
+                              wide={cell.length > LONG_TEXT_LIMIT}
                               readMoreLabel={labels.readMore ?? "Read more"}
                               observe={observeClamp}
                             />

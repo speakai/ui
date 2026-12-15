@@ -409,7 +409,9 @@ describe("TableWidget long text", () => {
 
   const FITS = "a".repeat(200);
   const CUT = "b".repeat(200);
-  const SHORT = "c".repeat(140);
+  const SHORT = "c".repeat(24);
+  /** Medium text, under the wide-column cut-off, that still wraps past 3 lines in a narrow column. */
+  const MEDIUM = "d".repeat(120);
   /** Replaces ResizeObserver with a fake that records each instance's callback and targets. */
   const mockResizeObservers = () => {
     const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
@@ -443,6 +445,58 @@ describe("TableWidget long text", () => {
     expect(screen.getByText(FITS)).toHaveClass("line-clamp-3");
     expect(screen.getByText(CUT)).toHaveClass("line-clamp-3");
     expect(screen.getByText(SHORT)).not.toHaveClass("line-clamp-3");
+  });
+
+  it("clamps a medium text cell that overflows a narrow column and shows Read more", () => {
+    overflow.add(MEDIUM);
+    render(
+      <TableWidget data={noteData(MEDIUM)} isLoading={false} isError={false} config={{}} labels={LABELS} />,
+    );
+    expect(screen.getByText(MEDIUM)).toHaveClass("line-clamp-3");
+    const cell = screen.getByText(MEDIUM).closest("td") as HTMLElement;
+    expect(within(cell).getByRole("button", { name: "Read more" })).toBeInTheDocument();
+  });
+
+  it("renders the Read more popover outside the table's scroll container", async () => {
+    overflow.add(CUT);
+    const user = userEvent.setup();
+    render(
+      <TableWidget data={noteData(CUT)} isLoading={false} isError={false} config={{}} labels={LABELS} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Read more" }));
+    const popover = screen.getByRole("dialog");
+    expect(popover).toHaveTextContent(CUT);
+    const scrollContainer = screen.getByRole("table").parentElement as HTMLElement;
+    expect(scrollContainer.contains(popover)).toBe(false);
+    expect(popover.parentElement).toBe(document.body);
+    expect(popover).toHaveStyle({ position: "fixed" });
+  });
+
+  it("opens Read more from the keyboard without opening the row, and Escape returns focus", async () => {
+    overflow.add(CUT);
+    const user = userEvent.setup();
+    const onRowClick = vi.fn();
+    render(
+      <TableWidget
+        data={noteData(CUT)}
+        isLoading={false}
+        isError={false}
+        config={{ rowClick: "openMedia" }}
+        labels={LABELS}
+        onRowClick={onRowClick}
+      />,
+    );
+    const readMore = screen.getByRole("button", { name: "Read more" });
+    readMore.focus();
+    await user.keyboard("{Enter}");
+    const popover = screen.getByRole("dialog");
+    expect(popover).toHaveFocus();
+    await user.keyboard(" ");
+    expect(onRowClick).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(readMore).toHaveFocus();
+    expect(onRowClick).not.toHaveBeenCalled();
   });
 
   it("opens the full text from Read more without firing the row click", async () => {
