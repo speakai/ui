@@ -448,6 +448,24 @@ describe("TableWidget long text", () => {
     expect(onRowClick).not.toHaveBeenCalled();
   });
 
+  it("re-checks cells when a web font finishes loading", () => {
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    try {
+      render(
+        <TableWidget data={noteData(CUT)} isLoading={false} isError={false} config={{}} labels={LABELS} />,
+      );
+      expect(screen.queryByRole("button", { name: "Read more" })).toBeNull();
+      overflow.add(CUT);
+      act(() => {
+        fonts.dispatchEvent(new Event("loadingdone"));
+      });
+      expect(screen.getByRole("button", { name: "Read more" })).toBeInTheDocument();
+    } finally {
+      delete (document as { fonts?: unknown }).fonts;
+    }
+  });
+
   it("re-checks every cell through one ResizeObserver per table", () => {
     const observers: { callback: ResizeObserverCallback; targets: Element[] }[] = [];
     const original = window.ResizeObserver;

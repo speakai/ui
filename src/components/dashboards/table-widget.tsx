@@ -302,13 +302,21 @@ function useClampObserver(): ClampObserve {
     };
   }, []);
 
-  useEffect(
-    () => () => {
+  // A web font that loads after first paint can change whether text overflows
+  // while the clamped box keeps its 3-line height, which the observer misses.
+  useEffect(() => {
+    const fonts = typeof document === "undefined" ? undefined : document.fonts;
+    const recheck = () =>
+      flushSync(() => {
+        for (const onResize of callbacks.current.values()) onResize();
+      });
+    fonts?.addEventListener?.("loadingdone", recheck);
+    return () => {
+      fonts?.removeEventListener?.("loadingdone", recheck);
       observerRef.current?.disconnect();
       observerRef.current = null;
-    },
-    [],
-  );
+    };
+  }, []);
 
   return observe;
 }
