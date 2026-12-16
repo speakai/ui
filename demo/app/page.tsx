@@ -1194,6 +1194,7 @@ toast.error("Error", "Something went wrong.");`}>
                   <SSOButton provider="google" />
                   <SSOButton provider="apple" />
                   <SSOButton provider="microsoft" />
+                  <SSOButton provider="claude" />
                 </div>
               </Sub>
               <Sub title="Grouped (Login)">
