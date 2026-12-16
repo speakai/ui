@@ -42,12 +42,52 @@ function findAncestorOfType(
   return null;
 }
 
+/** How two joined paragraphs are put together. Every option is off by default. */
+export interface EditCommandOptions {
+  /** A paragraph joined to another speaker's takes that speaker, on its sentences and words too. */
+  joinKeepsSpeaker?: boolean;
+  /** Backspace puts a space between the two joined sentences when there is none. */
+  joinAddsSpace?: boolean;
+}
+
+type PMNode = import("prosemirror-model").Node;
+
+/** The blocks with the kept paragraph's speaker on every block, sentence and word. */
+function withSpeakerOf(kept: PMNode, blocks: readonly PMNode[]): PMNode[] {
+  const { speakerId, speaker } = kept.attrs;
+  return blocks.map((block) => {
+    const sentences: PMNode[] = [];
+    block.forEach((sentence) => {
+      const content: PMNode[] = [];
+      sentence.forEach((child) => {
+        const marks = child.marks.map((mark) =>
+          mark.type.name === "word" ? mark.type.create({ ...mark.attrs, speakerId }) : mark
+        );
+        content.push(child.mark(marks));
+      });
+      sentences.push(sentence.type.create({ ...sentence.attrs, speakerId }, content, sentence.marks));
+    });
+    return block.type.create({ ...block.attrs, speakerId, speaker }, sentences, block.marks);
+  });
+}
+
+const sameSpeaker = (a: PMNode, b: PMNode) => String(a.attrs.speakerId ?? "") === String(b.attrs.speakerId ?? "");
+
+// Chinese, Japanese and Thai, with their full-width punctuation, put no space between sentences.
+const NO_SPACE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\u3000-\u303f\uff00-\uffef]/u;
+
+function needsJoinSpace(before: string, after: string): boolean {
+  const edges = before.slice(-1) + after.slice(0, 1);
+  return before !== "" && after !== "" && !/\s/.test(edges) && !NO_SPACE_SCRIPT.test(edges);
+}
+
 // ── Commands ──────────────────────────────────────────────────────
 
 /** Merge current paragraph_container into the previous one (unconditional — Angular parity). */
 function mergeParagraphsCommand(
   state: EditorState,
-  dispatch?: (tr: Transaction) => void
+  dispatch?: (tr: Transaction) => void,
+  { joinKeepsSpeaker = false }: EditCommandOptions = {}
 ): boolean {
   const current = findAncestorOfType(state, "paragraph_container");
   if (!current) return false;
@@ -76,8 +116,9 @@ function mergeParagraphsCommand(
   const tr = state.tr;
   const insertPos = prevPos + prevNode.nodeSize - 1; // inside prevNode, before closing
 
-  const children: import("prosemirror-model").Node[] = [];
+  let children: import("prosemirror-model").Node[] = [];
   current.node.forEach((child) => children.push(child));
+  if (joinKeepsSpeaker && !sameSpeaker(prevNode, current.node)) children = withSpeakerOf(prevNode, children);
 
   tr.delete(current.pos, current.pos + current.node.nodeSize);
 
@@ -191,7 +232,8 @@ export function duplicateParagraphCommand(
  */
 export function handleBackspaceKey(
   state: EditorState,
-  dispatch?: (tr: Transaction) => void
+  dispatch?: (tr: Transaction) => void,
+  { joinKeepsSpeaker = false, joinAddsSpace = false }: EditCommandOptions = {}
 ): boolean {
   const { selection, schema } = state;
 
@@ -243,6 +285,9 @@ export function handleBackspaceKey(
 
   if (dispatch) {
     const tr = state.tr;
+    const joinedText = sentenceNode.textContent;
+    const joinSpace = (previous: PMNode) =>
+      joinAddsSpace && needsJoinSpace(previous.textContent, joinedText) ? [schema.text(" ")] : [];
 
     // Case 1: merge with previous sentence in the same block.
     if (sentenceIndexInBlock > 0) {
@@ -273,7 +318,7 @@ export function handleBackspaceKey(
       const mergedSentenceNode = schema.node(
         "sentence",
         { ...prevSentenceNode.attrs, endInSec: mergedEndTime > 0 ? mergedEndTime : prevSentenceNode.attrs.endInSec },
-        [...prevTextNodes, ...currentTextNodes],
+        [...prevTextNodes, ...joinSpace(prevSentenceNode), ...currentTextNodes],
       );
 
       const replaceStart = prevSentencePos;
@@ -335,7 +380,7 @@ export function handleBackspaceKey(
     const mergedSentenceNode = schema.node(
       "sentence",
       { ...lastSentenceInPrevBlock.attrs, endInSec: mergedEndTime },
-      [...prevTextNodes, ...currentTextNodes],
+      [...prevTextNodes, ...joinSpace(lastSentenceInPrevBlock), ...currentTextNodes],
     );
 
     // Rebuild the previous block: [its sentences except last] + merged + current block's
@@ -392,7 +437,10 @@ export function handleBackspaceKey(
     // The replace range spans both paragraphs in full, so the blocks that the
     // merge did not consume have to be carried into the replacement or they are
     // deleted along with the paragraph break.
-    const finalBlocks = [...blocksBeforeMerge, finalBlock, ...blocksAfterMerge];
+    let finalBlocks = [...blocksBeforeMerge, finalBlock, ...blocksAfterMerge];
+    if (joinKeepsSpeaker && !sameSpeaker(prevParagraphNode, paragraphNode)) {
+      finalBlocks = withSpeakerOf(prevParagraphNode, finalBlocks);
+    }
     const numeric = (value: unknown, fallback: number) => {
       const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));
       return Number.isFinite(n) ? n : fallback;
@@ -864,7 +912,7 @@ function jumpToNextSentenceCommand(
 
 // ── Plugin ────────────────────────────────────────────────────────
 
-export function createEditCommandsPlugin() {
+export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
   return new Plugin({
     props: {
       handleKeyDown(view: EditorView, event: KeyboardEvent) {
@@ -875,7 +923,7 @@ export function createEditCommandsPlugin() {
         // Mod-j → merge paragraphs
         if (isMod(event) && !event.shiftKey && event.key === "j") {
           event.preventDefault();
-          return mergeParagraphsCommand(state, dispatch);
+          return mergeParagraphsCommand(state, dispatch, options);
         }
 
         // Mod-Shift-d → duplicate paragraph
@@ -886,7 +934,7 @@ export function createEditCommandsPlugin() {
 
         // Backspace → custom sentence/paragraph merge (crosses the isolating block)
         if (!isMod(event) && !event.shiftKey && event.key === "Backspace") {
-          return handleBackspaceKey(state, dispatch);
+          return handleBackspaceKey(state, dispatch, options);
         }
 
         // Enter → split sentence

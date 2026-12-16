@@ -25,6 +25,10 @@ export type TranscriptSegmentWithFeedback = ITranscriptSegment & { feedback?: st
 export interface ExtractSegmentsOptions {
   /** Keep each sentence's `feedback` remark. Off by default: transcript APIs that do not know the field refuse it. */
   includeFeedback?: boolean;
+  /** Return an unnamed speaker as `""` instead of `"0"`. */
+  keepEmptySpeaker?: boolean;
+  /** Return a paragraph whose text was all removed as one empty sentence, instead of leaving it out. */
+  keepEmptyParagraphs?: boolean;
 }
 
 /**
@@ -33,20 +37,20 @@ export interface ExtractSegmentsOptions {
  */
 export function extractSegmentsFromDoc(
   doc: PMNode,
-  { includeFeedback = false }: ExtractSegmentsOptions = {}
+  { includeFeedback = false, keepEmptySpeaker = false, keepEmptyParagraphs = false }: ExtractSegmentsOptions = {}
 ): TranscriptSegmentWithFeedback[] {
   const segments: TranscriptSegmentWithFeedback[] = [];
   // Missing or repeated ids are re-minted above the doc's highest id so they never collide.
   let nextId = maxSentenceId(doc) + 1;
   const usedIds = new Set<number>();
 
-  doc.descendants((node) => {
+  doc.descendants((node, _pos, parent, index) => {
     if (node.type.name === "transcript_block") {
       const text = getBlockText(node);
       const entities = extractWordEntities(node);
       // Blank text with word marks means timed content the user did not delete
       // — dropping it would discard those timings permanently.
-      if (!text.trim() && entities.length === 0) return false;
+      if (!text.trim() && entities.length === 0 && !(keepEmptyParagraphs && index === 0 && !parent?.textContent.trim())) return false;
       const startInSec = parseFloat(node.attrs.startInSec || node.attrs.startTime || "0");
       const endInSec = parseFloat(node.attrs.endInSec || node.attrs.endTime || "0");
 
@@ -60,7 +64,7 @@ export function extractSegmentsFromDoc(
       segments.push({
         id,
         text: text.trim(),
-        speakerId: node.attrs.speakerId || "0",
+        speakerId: node.attrs.speakerId || (keepEmptySpeaker ? "" : "0"),
         confidence: Number(node.attrs.confidence ?? 1),
         language: node.attrs.language || "",
         instances: [

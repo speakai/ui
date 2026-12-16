@@ -3,6 +3,7 @@ import { EditorView, type DirectEditorProps } from "prosemirror-view";
 import { EditorState, type Transaction } from "prosemirror-state";
 import { createConfidencePlugin, setConfidenceHighlight } from "./confidence-plugin";
 import { createCommentAnchorsPlugin } from "./comment-anchors-plugin";
+import type { SavedParagraph } from "../utils/paragraphs";
 import { NO_BANDS, type ConfidenceBands } from "../utils/confidence";
 import { history, undo, redo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
@@ -27,7 +28,7 @@ import {
   type MediaKeymapCallbacks,
   type MediaKeymapOptions,
 } from "../plugins/media-keymap";
-import { createEditCommandsPlugin } from "../plugins/edit-commands";
+import { createEditCommandsPlugin, type EditCommandOptions } from "../plugins/edit-commands";
 import { createClipSelectionPlugin, setClipMode, getClipTimesFromSelection } from "../plugins/clip-selection";
 import { createLabelsPlugin, labelsPluginKey } from "../plugins/labels";
 import type { ITranscriptSegment } from "@speakai/shared";
@@ -39,9 +40,15 @@ import { formatTranscriptAsHtml, formatTranscriptAsText } from "../utils/copy-te
 
 export interface UseTranscriptProseMirrorParams {
   segments: ITranscriptSegment[];
+  /** Saved paragraphs to rebuild instead of grouping by speaker, pause and length. Keep its identity stable, like `segments`. */
+  savedParagraphs?: readonly SavedParagraph[];
   currentTime: number;
   onSeek: (timeInSeconds: number) => void;
   editable: boolean;
+  /** False lets a click on the text only place the cursor; a play button then shows beside the time fields while editing. Default true. Read when the editor is built. */
+  seekOnTextClick?: boolean;
+  /** What joining two paragraphs does to their speaker and spacing. Read when the editor is built. */
+  editCommandOptions?: EditCommandOptions;
   /** Which confidence levels to mark. Both off means nothing is marked. */
   confidenceBands?: ConfidenceBands;
   editorRef: React.RefObject<HTMLDivElement | null>;
@@ -77,7 +84,7 @@ export interface UseTranscriptProseMirrorParams {
  * the real chain — asserting against a hand-rebuilt copy of this array would not
  * catch a regression here.
  */
-export function createEditablePlugins() {
+export function createEditablePlugins(options: EditCommandOptions = {}) {
   return [
     history(),
     keymap({
@@ -89,16 +96,19 @@ export function createEditablePlugins() {
     // handleKeyDown returns true, and baseKeymap's Enter (splitBlock) would
     // otherwise shadow handleEnterKey and split into sentences instead of
     // paragraphs, saving both halves with the original timestamps.
-    createEditCommandsPlugin(),
+    createEditCommandsPlugin(options),
     keymap(baseKeymap),
   ];
 }
 
 export function useTranscriptProseMirror({
   segments,
+  savedParagraphs,
   currentTime,
   onSeek,
   editable,
+  seekOnTextClick = true,
+  editCommandOptions,
   confidenceBands,
   editorRef,
   onPlayPause,
@@ -152,6 +162,7 @@ export function useTranscriptProseMirror({
   const [searchQuery, setSearchQuery] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [useRegex, setUseRegex] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
   const [matchInfo, setMatchInfo] = useState({ count: 0, currentIndex: -1 });
   const [filteredSpeakers, setFilteredSpeakers] = useState<Set<string>>(
     new Set()
@@ -170,7 +181,7 @@ export function useTranscriptProseMirror({
   const speakers = useMemo(() => buildSpeakerList(segments), [segments]);
 
   // Build ProseMirror document from segments
-  const doc = useMemo(() => buildDocFromSegments(segments), [segments]);
+  const doc = useMemo(() => buildDocFromSegments(segments, { paragraphs: savedParagraphs }), [segments, savedParagraphs]);
 
   // A refetch hands back a new array identity, which would rebuild the view and
   // throw away uncommitted edits plus the undo history. Freeze rebuilds while
@@ -208,7 +219,7 @@ export function useTranscriptProseMirror({
       ];
 
       if (editable) {
-        plugins.push(...createEditablePlugins());
+        plugins.push(...createEditablePlugins(editCommandOptions));
       }
 
       // Media keymap: add if any callback is provided
@@ -258,7 +269,7 @@ export function useTranscriptProseMirror({
         onParagraphDeleted: onParagraphDeletedRef.current
           ? () => onParagraphDeletedRef.current?.()
           : undefined,
-      }), editable);
+      }), editable, { playButtonWhileEditing: !seekOnTextClick });
 
       const viewConfig: DirectEditorProps = {
         state,
@@ -295,6 +306,7 @@ export function useTranscriptProseMirror({
 
           const block = target.closest(".transcript-block");
           if (block) {
+            if (!seekOnTextClick) return false;
             const start = parseFloat(
               block.getAttribute("data-start") || "0"
             );
@@ -378,10 +390,10 @@ export function useTranscriptProseMirror({
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    pmSetSearchQuery(view, searchQuery, caseSensitive, useRegex);
+    pmSetSearchQuery(view, searchQuery, caseSensitive, useRegex, wholeWord);
     const info = getMatchCount(view);
     setMatchInfo(info);
-  }, [searchQuery, caseSensitive, useRegex]);
+  }, [searchQuery, caseSensitive, useRegex, wholeWord]);
 
   // Update speaker filter
   useEffect(() => {
@@ -459,6 +471,8 @@ export function useTranscriptProseMirror({
     setCaseSensitive,
     useRegex,
     setUseRegex,
+    wholeWord,
+    setWholeWord,
     matchInfo,
     handleNextMatch,
     handlePrevMatch,

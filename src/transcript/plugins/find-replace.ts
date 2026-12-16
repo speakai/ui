@@ -17,6 +17,7 @@ interface FindReplacePluginState {
   searchQuery: string;
   caseSensitive: boolean;
   useRegex: boolean;
+  wholeWord: boolean;
   matches: Array<{ from: number; to: number }>;
   currentMatchIndex: number;
   decorations: DecorationSet;
@@ -26,6 +27,7 @@ interface FindReplaceMeta {
   searchQuery?: string;
   caseSensitive?: boolean;
   useRegex?: boolean;
+  wholeWord?: boolean;
   currentMatchIndex?: number;
 }
 
@@ -60,6 +62,15 @@ function flatOffsetToDocPos({ runs }: FlatBlock, offset: number): number | null 
   return null;
 }
 
+const WORD_CHAR = /[\p{L}\p{N}\p{M}_]/u;
+
+/** A match edge counts as a word edge unless letters or digits run through it, so "(inaudible" and "Dana" in "Dana's" both match. */
+function isWholeWord(text: string, start: number, end: number): boolean {
+  const runsThrough = (index: number) =>
+    WORD_CHAR.test(text.charAt(index - 1)) && WORD_CHAR.test(text.charAt(index));
+  return !runsThrough(start) && !runsThrough(end);
+}
+
 /**
  * Find every match of `query` in the document.
  *
@@ -72,9 +83,11 @@ function findMatches(
   doc: PMNode,
   query: string,
   caseSensitive: boolean,
-  useRegex = false
+  useRegex = false,
+  wholeWord = false
 ): Array<{ from: number; to: number }> {
-  if (!query || query.length < 2) return [];
+  // One letter matches almost everywhere, unless it has to be a word of its own
+  if (!query || (query.length < 2 && !(wholeWord && !useRegex))) return [];
 
   const matches: Array<{ from: number; to: number }> = [];
 
@@ -111,7 +124,8 @@ function findMatches(
       const haystack = caseSensitive ? block.text : block.text.toLowerCase();
       let index = haystack.indexOf(searchStr);
       while (index !== -1) {
-        pushMatch(block, index, index + searchStr.length);
+        const end = index + searchStr.length;
+        if (!wholeWord || isWholeWord(block.text, index, end)) pushMatch(block, index, end);
         index = haystack.indexOf(searchStr, index + 1);
       }
     }
@@ -154,6 +168,7 @@ export function createFindReplacePlugin() {
           searchQuery: "",
           caseSensitive: false,
           useRegex: false,
+          wholeWord: false,
           matches: [],
           currentMatchIndex: -1,
           decorations: DecorationSet.empty,
@@ -174,7 +189,8 @@ export function createFindReplacePlugin() {
               newState.doc,
               value.searchQuery,
               value.caseSensitive,
-              value.useRegex
+              value.useRegex,
+              value.wholeWord
             );
             const currentIndex = Math.min(
               value.currentMatchIndex,
@@ -193,15 +209,17 @@ export function createFindReplacePlugin() {
         const searchQuery = meta.searchQuery ?? value.searchQuery;
         const caseSensitive = meta.caseSensitive ?? value.caseSensitive;
         const useRegex = meta.useRegex ?? value.useRegex;
+        const wholeWord = meta.wholeWord ?? value.wholeWord;
 
         // Recalculate matches if query changed
         const queryChanged =
           searchQuery !== value.searchQuery ||
           caseSensitive !== value.caseSensitive ||
-          useRegex !== value.useRegex;
+          useRegex !== value.useRegex ||
+          wholeWord !== value.wholeWord;
 
         const matches = queryChanged
-          ? findMatches(newState.doc, searchQuery, caseSensitive, useRegex)
+          ? findMatches(newState.doc, searchQuery, caseSensitive, useRegex, wholeWord)
           : value.matches;
 
         let currentIndex =
@@ -214,6 +232,7 @@ export function createFindReplacePlugin() {
           searchQuery,
           caseSensitive,
           useRegex,
+          wholeWord,
           matches,
           currentMatchIndex: currentIndex,
           decorations: buildDecorations(newState.doc, matches, currentIndex),
@@ -230,17 +249,20 @@ export function createFindReplacePlugin() {
 
 // ── Public API ────────────────────────────────────────────────────
 
+/** @param wholeWord - Skip matches inside a longer word. Ignored when `useRegex` is on. */
 export function setSearchQuery(
   view: EditorView,
   query: string,
   caseSensitive = false,
-  useRegex = false
+  useRegex = false,
+  wholeWord = false
 ) {
   view.dispatch(
     view.state.tr.setMeta(findReplacePluginKey, {
       searchQuery: query,
       caseSensitive,
       useRegex,
+      wholeWord,
     })
   );
 }
@@ -277,14 +299,16 @@ export function prevMatch(view: EditorView) {
 }
 
 /**
- * Replacement text inheriting the marks of the text it replaces.
+ * Replaces the range, or deletes it when `replacement` is blank (a text node cannot be empty).
+ * The new text inherits the marks of the text it replaces.
  *
  * Word marks carry per-word timings and are the only source `extractWordEntities`
  * reads, so unmarked replacement text silently deletes that word's timing on save.
  */
-function markedReplacement(view: EditorView, from: number, replacement: string) {
+function replaceMatch(view: EditorView, tr: Transaction, { from, to }: { from: number; to: number }, replacement: string) {
+  if (!replacement) return tr.delete(from, to);
   const marks = view.state.doc.nodeAt(from)?.marks ?? [];
-  return view.state.schema.text(replacement, marks);
+  return tr.replaceWith(from, to, view.state.schema.text(replacement, marks));
 }
 
 export function replaceCurrentMatch(view: EditorView, replacement: string) {
@@ -294,25 +318,22 @@ export function replaceCurrentMatch(view: EditorView, replacement: string) {
   const match = state.matches[state.currentMatchIndex];
   if (!match) return;
 
-  const tr = view.state.tr.replaceWith(
-    match.from,
-    match.to,
-    markedReplacement(view, match.from, replacement)
-  );
-  view.dispatch(tr);
+  view.dispatch(replaceMatch(view, view.state.tr, match, replacement));
 }
 
 export function replaceAllMatches(view: EditorView, replacement: string) {
   const state = findReplacePluginKey.getState(view.state) as FindReplacePluginState | undefined;
   if (!state || state.matches.length === 0) return;
 
-  // Replace from end to start to preserve positions
-  let tr = view.state.tr;
-  const sortedMatches = [...state.matches].sort((a, b) => b.from - a.from);
-
-  for (const match of sortedMatches) {
-    tr = tr.replaceWith(match.from, match.to, markedReplacement(view, match.from, replacement));
+  // Matches can overlap ("haha" in "hahaha"); replacing both would eat the text after them
+  const separate: typeof state.matches = [];
+  for (const match of state.matches) {
+    if (separate.length === 0 || match.from >= separate[separate.length - 1].to) separate.push(match);
   }
+
+  // Replace from end to start to preserve positions
+  const tr = view.state.tr;
+  for (const match of separate.reverse()) replaceMatch(view, tr, match, replacement);
 
   view.dispatch(tr);
 }

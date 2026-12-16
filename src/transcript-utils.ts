@@ -24,11 +24,12 @@ export { buildSpeakerList, speakerDisplayName, speakerHue, speakerHueStyle } fro
 export {
   PARAGRAPH_MAX_SEGMENTS,
   PARAGRAPH_PAUSE_SEC,
+  groupSegmentsBySavedParagraphs,
   groupSegmentsIntoParagraphs,
   segmentEndSec,
   segmentStartSec,
 } from "./transcript/utils/paragraphs";
-export type { ParagraphOptions, SegmentGroup } from "./transcript/utils/paragraphs";
+export type { ParagraphOptions, SavedParagraph, SegmentGroup } from "./transcript/utils/paragraphs";
 
 export { transcriptTextRuns } from "./transcript/utils/text-runs";
 export type { TranscriptTextRun } from "./transcript/utils/text-runs";

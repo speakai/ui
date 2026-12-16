@@ -8,6 +8,11 @@ import { validateTimestampPair } from "../utils/entities";
 import { formatDuration, formatTimecode, toSeconds as parseTimeToSeconds } from "../utils/time";
 import { speakerDisplayName, speakerHue } from "../utils/speaker";
 
+export interface ParagraphHeaderOptions {
+  /** Show the play button beside the time fields in edit mode too. Default false. */
+  playButtonWhileEditing?: boolean;
+}
+
 export interface ParagraphHeaderCallbacks {
   onSeek: (seconds: number) => void;
   onSpeakerClick?: (
@@ -106,7 +111,7 @@ export class ParagraphHeaderNodeView implements NodeView {
   private isEditing: boolean;
   private nameEl!: HTMLSpanElement;
   private avatarEl!: HTMLSpanElement;
-  private timeBtn!: HTMLButtonElement;
+  private timeBtn?: HTMLButtonElement;
   private timeEditor!: HTMLDivElement;
   private startInput!: HTMLInputElement;
   private endInput!: HTMLInputElement;
@@ -155,6 +160,7 @@ export class ParagraphHeaderNodeView implements NodeView {
     getPos: () => number | undefined,
     private getCallbacks: () => ParagraphHeaderCallbacks,
     isEditing: boolean,
+    { playButtonWhileEditing = false }: ParagraphHeaderOptions = {},
   ) {
     this.node = node;
     this.view = view;
@@ -216,9 +222,10 @@ export class ParagraphHeaderNodeView implements NodeView {
     speakerSection.appendChild(name);
 
     if (isEditing) {
+      if (playButtonWhileEditing) this.buildPlayButton(speakerSection);
       this.buildEditModeControls(speakerSection);
     } else {
-      this.buildViewModeControls(speakerSection);
+      this.buildPlayButton(speakerSection);
     }
 
     if (!isEditing) {
@@ -293,8 +300,8 @@ export class ParagraphHeaderNodeView implements NodeView {
     this.renderHeaderText(node);
   }
 
-  /** Build the view-mode play-timestamp button. */
-  private buildViewModeControls(speakerSection: HTMLElement): void {
+  /** Build the play-timestamp button. */
+  private buildPlayButton(speakerSection: HTMLElement): void {
     const timeBtn = document.createElement("button");
     timeBtn.type = "button";
     timeBtn.className = "transcript-paragraph-play";
@@ -700,19 +707,23 @@ export class ParagraphHeaderNodeView implements NodeView {
       if (document.activeElement !== this.endInput) {
         this.endInput.value = formatTimecode(endInSec);
       }
-    } else {
-      const start = Number(node.attrs?.start ?? 0) || 0;
-      const formatted = formatDuration(start);
-      this.timeBtn.setAttribute("data-start", String(start));
-      this.timeBtn.setAttribute("aria-label", `Play from ${formatted}`);
-      while (this.timeBtn.firstChild)
-        this.timeBtn.removeChild(this.timeBtn.firstChild);
-      this.timeBtn.appendChild(svgFromLiteral(PLAY_SVG));
-      const timeSpan = document.createElement("span");
-      timeSpan.className = "transcript-paragraph-play-time";
-      timeSpan.textContent = formatted;
-      this.timeBtn.appendChild(timeSpan);
     }
+    this.renderPlayButton(node);
+  }
+
+  /** Icon and time, or the icon alone in edit mode, where the time fields already show the time. */
+  private renderPlayButton(node: PMNode) {
+    if (!this.timeBtn) return;
+    const start = Number(node.attrs?.start ?? 0) || 0;
+    const formatted = formatDuration(start);
+    this.timeBtn.setAttribute("data-start", String(start));
+    this.timeBtn.setAttribute("aria-label", `Play from ${formatted}`);
+    this.timeBtn.replaceChildren(svgFromLiteral(PLAY_SVG));
+    if (this.isEditing) return;
+    const timeSpan = document.createElement("span");
+    timeSpan.className = "transcript-paragraph-play-time";
+    timeSpan.textContent = formatted;
+    this.timeBtn.appendChild(timeSpan);
   }
 
   /**
@@ -753,6 +764,7 @@ export class ParagraphHeaderNodeView implements NodeView {
         }
         this.node = node;
         this.applyDataAttrs(this.dom, node);
+        this.renderPlayButton(node);
         return true;
       }
     }
@@ -795,10 +807,12 @@ export class ParagraphHeaderNodeView implements NodeView {
  * @param isEditing - Whether the transcript is in edit mode. Captured at EditorView
  *   construction time; the EditorView is recreated when `editable` changes, so this
  *   stays consistent.
+ * @param options - Extra header controls, off by default
  */
 export function createTranscriptNodeViews(
   getCallbacks: () => ParagraphHeaderCallbacks,
   isEditing: boolean = false,
+  options: ParagraphHeaderOptions = {},
 ) {
   return {
     // Trailing decorations/innerDecorations args are unused but required by the NodeViewConstructor signature.
@@ -809,6 +823,6 @@ export function createTranscriptNodeViews(
       _decorations: readonly unknown[],
       _innerDecorations: unknown,
     ) =>
-      new ParagraphHeaderNodeView(node, view, getPos, getCallbacks, isEditing),
+      new ParagraphHeaderNodeView(node, view, getPos, getCallbacks, isEditing, options),
   };
 }

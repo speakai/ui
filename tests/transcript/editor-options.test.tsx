@@ -11,7 +11,7 @@ const segments = [
     speakerId: "Maya",
     text: "Unsure words",
     confidence: 0.4,
-    instances: [{ start: "", end: "", startInSec: 0, endInSec: 2 }],
+    instances: [{ start: "", end: "", startInSec: 4, endInSec: 6 }],
   },
 ];
 const editorRef = createRef<HTMLDivElement>();
@@ -29,6 +29,33 @@ function Editor(props: Partial<UseTranscriptProseMirrorParams>) {
 
 const pressF7 = () =>
   act(() => { view!.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "F7", bubbles: true, cancelable: true })); });
+
+/** ProseMirror finds the clicked text from coordinates, which jsdom has not got, so the click handler is called directly. */
+function clickText(container: HTMLElement) {
+  const event = { target: container.querySelector(".transcript-text") } as unknown as MouseEvent;
+  return view!.someProp("handleClick", (handle) => handle(view!, 3, event));
+}
+
+describe("clicking the text while editing", () => {
+  it("seeks by default, with no play button in the header", () => {
+    const { container } = render(<Editor />);
+    clickText(container);
+    expect(onSeek).toHaveBeenCalledWith(4);
+    expect(container.querySelector(".transcript-paragraph-play")).toBeNull();
+  });
+
+  it("only places the cursor with seekOnTextClick off, and the play button seeks", () => {
+    onSeek.mockClear();
+    const { container } = render(<Editor seekOnTextClick={false} />);
+    expect(clickText(container)).toBeFalsy();
+    expect(onSeek).not.toHaveBeenCalled();
+
+    const play = container.querySelector<HTMLButtonElement>(".transcript-paragraph-play")!;
+    expect(play.getAttribute("aria-label")).toBe("Play from 00:04");
+    play.click();
+    expect(onSeek).toHaveBeenCalledWith(4);
+  });
+});
 
 describe("useTranscriptProseMirror while editing", () => {
   it("marks unsure sentences only when confidenceBands asks for it", () => {

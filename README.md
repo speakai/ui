@@ -2208,8 +2208,20 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 | `mediaKeymapOptions.jumpSeconds` | `number` | `5` | Length passed to `onSkipBack(seconds)` and `onSkipForward(seconds)` |
 | `mediaKeymapOptions.altArrowKeys` | `boolean` | `false` | Alt+Left/Right jump, Alt+Down/Up change speed |
 | `mediaKeymapOptions.jumpBackOnModJ` | `boolean` | `true` | Set `false` so Ctrl/Cmd+J only joins paragraphs |
+| `savedParagraphs` | `{ sentences: { id: number }[] }[]` | none | Rebuilds these paragraphs instead of grouping by speaker, pause and length. Keep its identity stable. `buildDocFromSegments(segments, { paragraphs })` takes the same list |
+| `editCommandOptions.joinKeepsSpeaker` | `boolean` | `false` | A paragraph joined to another speaker's takes that speaker, on its sentences and words too |
+| `editCommandOptions.joinAddsSpace` | `boolean` | `false` | Backspace puts a space between the two joined sentences |
+| `seekOnTextClick` | `boolean` | `true` | Set `false` so a click on the text only places the cursor. A play button then shows in the paragraph header while editing |
 
-`extractSegmentsFromDoc(doc, { includeFeedback: true })` also returns each sentence's `feedback` remark.
+The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.
+
+`extractSegmentsFromDoc(doc, options)` has three options, all off by default:
+
+| Option | What it does |
+|------|---------|
+| `includeFeedback` | Also returns each sentence's `feedback` remark |
+| `keepEmptySpeaker` | Returns an unnamed speaker as `""` instead of `"0"` |
+| `keepEmptyParagraphs` | Returns a paragraph whose text was all removed as one empty sentence instead of leaving it out |
 
 Pages that show a transcript without the editor can import the plain helpers from `@speakai/ui/transcript-utils`, which does not load ProseMirror.
 

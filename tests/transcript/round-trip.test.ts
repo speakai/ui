@@ -111,6 +111,60 @@ describe("segments to document and back", () => {
   });
 });
 
+describe("extract options", () => {
+  const unnamed = { ...withWordTimings[1], speakerId: "" };
+
+  it("keeps an empty speaker empty with keepEmptySpeaker", () => {
+    const [saved] = extractSegmentsFromDoc(buildDocFromSegments([unnamed]), { keepEmptySpeaker: true });
+    expect(saved.speakerId).toBe("");
+  });
+
+  it("keeps an emptied paragraph as one empty sentence with keepEmptyParagraphs, and still drops an emptied sentence beside others", () => {
+    const blank = (id: number, speakerId: string) => ({ ...withWordTimings[1], id, speakerId, text: "" });
+    const doc = buildDocFromSegments([blank(1, "A"), blank(2, "A"), withWordTimings[0], { ...withWordTimings[0], id: 4, text: "", entities: [] }]);
+    expect(extractSegmentsFromDoc(doc).map(({ id }) => id)).toEqual([3]);
+
+    const kept = extractSegmentsFromDoc(doc, { keepEmptyParagraphs: true });
+    expect(kept.map(({ id, text }) => [id, text])).toEqual([[1, ""], [3, withWordTimings[0].text]]);
+    expect(kept[0].instances).toEqual(withWordTimings[1].instances);
+  });
+});
+
+describe("saved paragraphs", () => {
+  const sentence = (id: number, speakerId = "A") => ({
+    id, speakerId, text: `S${id}`, confidence: 1,
+    instances: [{ start: "", end: "", startInSec: id * 10, endInSec: id * 10 + 1 }],
+  });
+  const saved = (...groups: number[][]) => ({ paragraphs: groups.map((ids) => ({ sentences: ids.map((id) => ({ id })) })) });
+  const shape = (segments: ReturnType<typeof sentence>[], options?: ReturnType<typeof saved>) => {
+    const out: string[] = [];
+    buildDocFromSegments(segments, options).forEach((paragraph) => out.push(paragraph.textContent));
+    return out;
+  };
+  const close = [0, 1, 2].map((id) => ({ ...sentence(id), instances: [{ start: "", end: "", startInSec: id, endInSec: id + 1 }] }));
+
+  it("are ignored unless passed: close sentences join and a long pause splits", () => {
+    expect(shape(close)).toEqual(["S0S1S2"]);
+    expect(shape([sentence(0), sentence(1)])).toEqual(["S0", "S1"]);
+  });
+
+  it("keep a split inside one speaker, and a join across pauses and more than six sentences", () => {
+    expect(shape(close, saved([0], [1, 2]))).toEqual(["S0", "S1S2"]);
+    const eight = [0, 1, 2, 3, 4, 5, 6, 7];
+    expect(shape(eight.map((id) => sentence(id)), saved(eight))).toEqual(["S0S1S2S3S4S5S6S7"]);
+  });
+
+  it("start a paragraph at a speaker change, and group sentences nobody saved by the usual rule", () => {
+    expect(shape([sentence(0), sentence(1, "B")], saved([0, 1]))).toEqual(["S0", "S1"]);
+    expect(shape([...close, sentence(8), sentence(9)], saved([0]))).toEqual(["S0", "S1S2", "S8", "S9"]);
+    expect(shape(close, saved())).toEqual(["S0S1S2"]);
+  });
+
+  it("place a repeated sentence id once in each paragraph that names it", () => {
+    expect(shape([{ ...close[0] }, { ...close[1], id: 0 }], saved([0], [0]))).toEqual(["S0", "S1"]);
+  });
+});
+
 it("keeps both remarks when Backspace joins two sentences", () => {
   const segments = [revision[0], { ...revision[1], feedback: "Guest or host?" }];
   let state = EditorState.create({ doc: buildDocFromSegments(segments), plugins: createEditablePlugins() });

@@ -43,6 +43,7 @@ export { createMediaKeymapPlugin } from "./transcript/plugins/media-keymap";
 export type { MediaKeymapCallbacks, MediaKeymapOptions } from "./transcript/plugins/media-keymap";
 
 export { createEditCommandsPlugin } from "./transcript/plugins/edit-commands";
+export type { EditCommandOptions } from "./transcript/plugins/edit-commands";
 
 export {
   createClipSelectionPlugin,
@@ -85,9 +86,10 @@ export { extractSegmentsFromDoc, validateTimestampPair } from "./transcript/util
 export type { ExtractSegmentsOptions, TranscriptSegmentWithFeedback } from "./transcript/utils/entities";
 
 export { buildDocFromSegments } from "./transcript/editor/build-doc";
+export type { BuildDocOptions } from "./transcript/editor/build-doc";
 
 export { createTranscriptNodeViews, ParagraphHeaderNodeView } from "./transcript/editor/paragraph-header-view";
-export type { ParagraphHeaderCallbacks } from "./transcript/editor/paragraph-header-view";
+export type { ParagraphHeaderCallbacks, ParagraphHeaderOptions } from "./transcript/editor/paragraph-header-view";
 
 export {
   createConfidencePlugin,

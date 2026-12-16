@@ -6,7 +6,18 @@
  * nodes. Matching node-by-node could only ever hit inside a single word, so
  * any multi-word query reported "No matches found".
  */
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
+import { EditorState } from "prosemirror-state";
+import { EditorView } from "prosemirror-view";
+import { history, undo } from "prosemirror-history";
+import {
+  buildDocFromSegments,
+  createFindReplacePlugin,
+  getMatchCount,
+  replaceAllMatches,
+  replaceCurrentMatch,
+  setSearchQuery,
+} from "../../src/transcript";
 import { makeEditorState } from "./helpers";
 import { findMatchesForTest } from "../../src/transcript/plugins/find-replace";
 
@@ -67,5 +78,78 @@ describe("findMatches", () => {
       { text: "I will start", speakerId: "0" },
     ]);
     expect(findMatchesForTest(state.doc, "not. I will", false)).toHaveLength(0);
+  });
+});
+
+let view: EditorView | undefined;
+afterEach(() => view?.destroy());
+
+function open(...texts: string[]) {
+  const segments = texts.map((text, id) => ({
+    id, speakerId: String(id), text, confidence: 1,
+    instances: [{ start: "", end: "", startInSec: id, endInSec: id + 1 }],
+    entities: text.split(" ").map((word) => ({ text: word, instances: { startInSec: id, endInSec: id + 1 } })),
+  }));
+  const state = EditorState.create({ doc: buildDocFromSegments(segments), plugins: [history(), createFindReplacePlugin()] });
+  view = new EditorView(document.createElement("div"), { state });
+  return view;
+}
+
+const texts = ({ state }: EditorView) => {
+  const out: string[] = [];
+  state.doc.forEach((paragraph) => out.push(paragraph.textContent));
+  return out;
+};
+
+describe("a blank replacement", () => {
+  it("deletes the current match (it used to throw)", () => {
+    const view = open("so um yes", "um no");
+    setSearchQuery(view, "um ");
+    replaceCurrentMatch(view, "");
+    expect(texts(view)).toEqual(["so yes", "um no"]);
+  });
+
+  it("deletes every match, and one undo brings them all back", () => {
+    const view = open("so um yes", "um no um");
+    const before = view.state.doc;
+    setSearchQuery(view, "um");
+    replaceAllMatches(view, "");
+    expect(texts(view).join()).not.toContain("um");
+    undo(view.state, view.dispatch);
+    expect(view.state.doc.eq(before)).toBe(true);
+  });
+});
+
+it("replace all keeps the text after overlapping matches", () => {
+  const view = open("hahaha ok then", "next");
+  setSearchQuery(view, "haha");
+  replaceAllMatches(view, "x");
+  expect(texts(view)).toEqual(["xha ok then", "next"]);
+});
+
+describe("whole word", () => {
+  const count = (text: string, query: string, wholeWord?: boolean) => {
+    const view = open(text);
+    setSearchQuery(view, query, false, false, wholeWord);
+    return getMatchCount(view).count;
+  };
+
+  it("is off by default, so parts of words match", () => {
+    expect(count("We rely on donations on weekends.", "on")).toBe(4);
+  });
+
+  it.each([
+    ["only whole words", "We rely on donations on weekends.", "on", 2],
+    ["a one-letter word", "I said it is a plan", "a", 1],
+    ["a name before an apostrophe", "Dana's plan, not Danas", "dana", 1],
+    ["letters with accents as part of the word", "caféon on", "on", 1],
+    ["a search that starts or ends with punctuation", "so (inaudible) then", "(inaudible)", 1],
+    ["an unfinished tag, read as plain text", "so (inaudible) then", "(inaudible", 1],
+  ])("finds %s", (_name, text, query, expected) => {
+    expect(count(text, query, true)).toBe(expected);
+  });
+
+  it("is not needed to search for an opening bracket", () => {
+    expect(count("so (inaudible) then", "(inaudible")).toBe(1);
   });
 });

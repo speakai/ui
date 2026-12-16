@@ -10,7 +10,9 @@ import { toSeconds as parseTimeToSeconds } from "../utils/time";
 import {
   PARAGRAPH_MAX_SEGMENTS,
   PARAGRAPH_PAUSE_SEC,
+  groupSegmentsBySavedParagraphs,
   groupSegmentsIntoParagraphs,
+  type SavedParagraph,
 } from "../utils/paragraphs";
 import { transcriptTextRuns } from "../utils/text-runs";
 import type { TranscriptSegmentWithFeedback } from "../utils/entities";
@@ -21,6 +23,11 @@ import type { TranscriptSegmentWithFeedback } from "../utils/entities";
  */
 export { PARAGRAPH_PAUSE_SEC, PARAGRAPH_MAX_SEGMENTS };
 
+export interface BuildDocOptions {
+  /** Saved paragraphs to rebuild. Without them, or when empty, segments are grouped by speaker, pause and length. */
+  paragraphs?: readonly SavedParagraph[];
+}
+
 /**
  * Group segments into paragraph containers, then create transcript_block + sentence nodes
  * for each segment.
@@ -30,7 +37,8 @@ export { PARAGRAPH_PAUSE_SEC, PARAGRAPH_MAX_SEGMENTS };
  * breaks double as seek points through a long recording.
  */
 export function buildDocFromSegments(
-  segments: ITranscriptSegment[]
+  segments: ITranscriptSegment[],
+  { paragraphs }: BuildDocOptions = {}
 ): PMNode {
   if (!segments || segments.length === 0) {
     // Return minimal valid doc
@@ -43,7 +51,9 @@ export function buildDocFromSegments(
     ]);
   }
 
-  const groups = groupSegmentsIntoParagraphs(segments);
+  const groups = paragraphs?.length
+    ? groupSegmentsBySavedParagraphs(segments, paragraphs)
+    : groupSegmentsIntoParagraphs(segments);
 
   const paragraphContainers = groups.map((group, gIdx) => {
     const firstSeg = group.segments[0];
