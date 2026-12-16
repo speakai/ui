@@ -115,7 +115,6 @@ const providerIcons: Record<SSOProvider, FC> = {
   claude: ClaudeIcon,
 };
 
-
 // ── SSOButton ────────────────────────────────────────────────────────────────
 
 export const SSOButton = forwardRef<HTMLButtonElement, SSOButtonProps>(
