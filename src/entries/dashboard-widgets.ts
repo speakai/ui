@@ -65,6 +65,12 @@ export {
 } from "../components/dashboards/table-widget";
 export { type SessionCardConfig, type SessionCardLabels } from "../components/dashboards/session-cards";
 export {
+  DashboardLinkCell,
+  isLinkColumn,
+  type DashboardLinkCellProps,
+} from "../components/dashboards/link-cell";
+export { safeHttpsUrl } from "../components/dashboards/linkify";
+export {
   NarrativeWidget,
   type NarrativeWidgetProps,
   type NarrativeWidgetLabels,

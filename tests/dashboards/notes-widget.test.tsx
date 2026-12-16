@@ -126,3 +126,13 @@ describe("NotesWidget actions", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
+
+describe("safeHttpsUrl", () => {
+  it("accepts only https URLs", async () => {
+    const { safeHttpsUrl } = await import("../../src/components/dashboards/linkify");
+    expect(safeHttpsUrl("https://example.com/a?b=c")).toBe("https://example.com/a?b=c");
+    for (const bad of ["http://example.com", "javascript:alert(1)", "data:text/html,hi", "//example.com", "not a url", ""]) {
+      expect(safeHttpsUrl(bad)).toBeNull();
+    }
+  });
+});

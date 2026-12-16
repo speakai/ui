@@ -15,6 +15,7 @@ import {
   TableBody,
   TableRow,
   TableCell,
+  TableHead,
   TableSortHead,
   TableEmpty,
   type SortDirection,
@@ -29,6 +30,7 @@ import {
   type SpecThreshold,
 } from "./spec-thresholds";
 import { formatCount, formatDurationHuman } from "./format";
+import { DashboardLinkCell, isLinkColumn } from "./link-cell";
 import {
   SessionCardGrid,
   SessionCardGridSkeleton,
@@ -43,6 +45,9 @@ export interface TableWidgetColumn {
   header: string;
   thresholds?: SpecThreshold[];
   format?: "number" | "duration" | "percent";
+  /** A link column: each cell is an https URL built by the server, shown as `linkLabel`. Not searched, sorted or put on cards. */
+  kind?: "link";
+  linkLabel?: string;
 }
 
 export interface TableWidgetRow {
@@ -92,6 +97,8 @@ export interface TableWidgetLabels {
   nextPage?: string;
   /** Pager: range summary. Defaults to "{from}–{to} of {total}". */
   pageSummary?: (from: number, to: number, total: number) => string;
+  /** Screen-reader suffix on link-column links. Defaults to "(opens in a new tab)". */
+  opensInNewTab?: string;
   audioOnly?: string;
   cardLabels?: SessionCardLabels;
 }
@@ -158,16 +165,18 @@ function toCard(
   cardAvatar?: (value: string) => string | undefined,
   avatarShape?: DashboardProfileImageShape,
 ): SessionCardData {
+  // A link cell is a URL, never card text.
   const lineFor = (header: string): string | null => {
     const col = columns.findIndex((c) => c.header === header);
-    return col < 0 ? null : cardLine(row.cells[col], columns[col].format);
+    return col < 0 || isLinkColumn(columns[col]) ? null : cardLine(row.cells[col], columns[col].format);
   };
   const linesFor = (headers: string[] = []): string[] =>
     headers.map(lineFor).filter((line): line is string => !!line);
 
+  const textColumns = columns.filter((c) => !isLinkColumn(c));
   const configuredTitle = card?.titleColumn ? lineFor(card.titleColumn) : null;
-  // Without a card config the first two columns become the detail lines.
-  const detailHeaders = card ? card.detailColumns : columns.slice(0, 2).map((c) => c.header);
+  // Without a card config the first two text columns become the detail lines.
+  const detailHeaders = card ? card.detailColumns : textColumns.slice(0, 2).map((c) => c.header);
 
   const avatarName = card?.imageColumn && cardAvatar ? lineFor(card.imageColumn) : null;
   const avatarSrc = avatarName ? cardAvatar?.(avatarName) : undefined;
@@ -180,7 +189,7 @@ function toCard(
     mediaUrl: row.mediaUrl,
     thumbnailUrl: row.thumbnailUrl,
     durationSec: row.durationSec,
-    title: configuredTitle ?? row.name ?? cardLine(row.cells[0], columns[0]?.format) ?? "—",
+    title: configuredTitle ?? row.name ?? (textColumns[0] ? lineFor(textColumns[0].header) : null) ?? "—",
     subtitles: linesFor(card?.subtitleColumns),
     details: linesFor(detailHeaders),
     ...(avatarSrc && avatarName ? { avatarSrc, avatarName, avatarShape } : {}),
@@ -496,7 +505,7 @@ export function TableWidget({
   const initialSort = useMemo(() => {
     if (!config.sort) return null;
     const index = columns.findIndex((c) => c.header === config.sort?.column);
-    if (index < 0) return null;
+    if (index < 0 || isLinkColumn(columns[index])) return null;
     return { key: columnSortKey(index), dir: config.sort.dir as SortDirection };
   }, [config.sort, columns]);
 
@@ -529,7 +538,7 @@ export function TableWidget({
       result = result.filter(
         (row) =>
           (row.name ?? "").toLowerCase().includes(query) ||
-          row.cells.some((cell) => cellText(cell).toLowerCase().includes(query)),
+          row.cells.some((cell, i) => !isLinkColumn(columns[i]) && cellText(cell).toLowerCase().includes(query)),
       );
     }
 
@@ -548,7 +557,7 @@ export function TableWidget({
     }
 
     return result;
-  }, [rows, config.searchable, search, sortKey, sortDir]);
+  }, [rows, columns, config.searchable, search, sortKey, sortDir]);
 
   // A new search, sort, page size or data set restarts from the first page so
   // the viewer never lands on a page that no longer exists.
@@ -656,17 +665,23 @@ export function TableWidget({
                   {labels.nameHeader}
                 </TableSortHead>
               )}
-              {columns.map((column, i) => (
-                <TableSortHead
-                  key={`${column.header}-${i}`}
-                  sortKey={columnSortKey(i)}
-                  activeSort={sortKey}
-                  direction={sortDir}
-                  onSort={handleSort}
-                >
-                  <span className="whitespace-nowrap">{column.header}</span>
-                </TableSortHead>
-              ))}
+              {columns.map((column, i) =>
+                isLinkColumn(column) ? (
+                  <TableHead key={`${column.header}-${i}`}>
+                    <span className="whitespace-nowrap">{column.header}</span>
+                  </TableHead>
+                ) : (
+                  <TableSortHead
+                    key={`${column.header}-${i}`}
+                    sortKey={columnSortKey(i)}
+                    activeSort={sortKey}
+                    direction={sortDir}
+                    onSort={handleSort}
+                  >
+                    <span className="whitespace-nowrap">{column.header}</span>
+                  </TableSortHead>
+                ),
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -727,6 +742,18 @@ export function TableWidget({
                     )}
                     {columns.map((column, colIndex) => {
                       const cell = row.cells[colIndex] ?? null;
+                      if (isLinkColumn(column)) {
+                        return (
+                          <TableCell key={colIndex} className="whitespace-nowrap align-top">
+                            <DashboardLinkCell
+                              href={cell}
+                              label={column.linkLabel ?? column.header}
+                              newTabLabel={labels.opensInNewTab}
+                              fallback="—"
+                            />
+                          </TableCell>
+                        );
+                      }
                       const match =
                         typeof cell === "number"
                           ? resolveThresholdStatus(cell, column.thresholds)

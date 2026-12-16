@@ -945,3 +945,118 @@ describe("TableWidget speaker avatars", () => {
     expect(plain.container.querySelector("img")).toBeNull();
   });
 });
+
+describe("TableWidget link columns", () => {
+  const URL_1 = "https://app.example.com/v2/location/LOC1/contacts/detail/CON1?center=conversations";
+  const LINK_DATA: TableWidgetData = {
+    columns: [
+      { header: "Outcome" },
+      { header: "Record", kind: "link", linkLabel: "Open record" },
+    ],
+    rows: [
+      { name: "Alpha", mediaId: "m1", cells: ["Booked", URL_1] },
+      { name: "Bravo", mediaId: "m2", cells: ["Lost", null] },
+      { name: "Charlie", mediaId: "m3", cells: ["Lost", "http://app.example.com/x"] },
+      { name: "Delta", mediaId: "m4", cells: ["Lost", "javascript:alert(1)"] },
+    ],
+    total: 4,
+  };
+
+  const renderLinks = (config = {}, onRowClick = vi.fn()) => {
+    const utils = render(
+      <TableWidget
+        data={LINK_DATA}
+        isLoading={false}
+        isError={false}
+        config={{ rowClick: "openMedia", ...config }}
+        labels={LABELS}
+        onRowClick={onRowClick}
+      />,
+    );
+    return { ...utils, onRowClick };
+  };
+
+  it("renders an https cell as a new-tab link named by its label and the new-tab notice", () => {
+    renderLinks();
+    const link = screen.getByRole("link", { name: "Open record (opens in a new tab)" });
+    expect(link).toHaveAttribute("href", URL_1);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByText(URL_1)).toBeNull();
+  });
+
+  it("renders an empty, http or javascript: cell as a dash with no link", () => {
+    const { container } = renderLinks();
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+    const rows = dataRows(container);
+    for (const row of rows.slice(1)) {
+      expect(row.querySelectorAll("td")[2].textContent).toBe("—");
+    }
+  });
+
+  it("opens the link and never the row on click", async () => {
+    const { onRowClick } = renderLinks();
+    await userEvent.click(screen.getByRole("link", { name: /Open record/ }));
+    expect(onRowClick).not.toHaveBeenCalled();
+  });
+
+  it("does not turn Enter or Space on the link into a row click", async () => {
+    const user = userEvent.setup();
+    const { onRowClick } = renderLinks();
+    const link = screen.getByRole("link", { name: /Open record/ });
+    link.focus();
+    const enter = fireEvent.keyDown(link, { key: "Enter" });
+    fireEvent.keyDown(link, { key: " " });
+    expect(enter).toBe(true); // not default-prevented, so the browser follows the link
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    // The row itself still opens with Enter.
+    (link.closest("tr") as HTMLElement).focus();
+    await user.keyboard("{Enter}");
+    expect(onRowClick).toHaveBeenCalledWith("m1");
+  });
+
+  it("gives the link column a plain header that does not sort", async () => {
+    renderLinks();
+    const header = screen.getByRole("columnheader", { name: "Record" });
+    await userEvent.click(header);
+    expect(header).not.toHaveAttribute("aria-sort");
+    expect(screen.getByRole("columnheader", { name: "Outcome" })).toHaveClass("cursor-pointer");
+    expect(header).not.toHaveClass("cursor-pointer");
+  });
+
+  it("ignores a configured sort on the link column", () => {
+    const { container } = renderLinks({ sort: { column: "Record", dir: "asc" } });
+    expect(dataRows(container).map((r) => r.querySelector("td")?.textContent)).toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
+  });
+
+  it("does not match search text inside a link URL", async () => {
+    const { container } = renderLinks({ searchable: true });
+    await userEvent.type(screen.getByLabelText("Search rows"), "LOC1");
+    expect(screen.getByText("No rows")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Search rows"));
+    await userEvent.type(screen.getByLabelText("Search rows"), "booked");
+    expect(dataRows(container)).toHaveLength(1);
+  });
+
+  it("leaves the link column off card lines", () => {
+    render(
+      <TableWidget
+        data={{
+          columns: [
+            { header: "Record", kind: "link", linkLabel: "Open record" },
+            { header: "Outcome" },
+          ],
+          rows: [{ mediaId: "m1", cells: [URL_1, "Booked"] }],
+          total: 1,
+        }}
+        isLoading={false}
+        isError={false}
+        config={{ display: "cards" }}
+        labels={LABELS}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Booked" })).toBeInTheDocument();
+    expect(screen.queryByText(URL_1)).toBeNull();
+  });
+});
