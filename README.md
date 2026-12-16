@@ -167,7 +167,8 @@ The barrel import (`from "@speakai/ui"`) still works for backward compatibility.
 | `@speakai/ui/time-picker` | TimePicker |
 | `@speakai/ui/toast` | ToastContainer, ToastProvider, useToast |
 | `@speakai/ui/tooltip` | Tooltip |
-| `@speakai/ui/transcript` | TranscriptView, transcriptSchema, ProseMirror transcript plugins (highlight, find-replace, clip selection, context menu, labels); needs the `prosemirror-*` peers |
+| `@speakai/ui/transcript` | transcriptSchema, the transcript editor (`useTranscriptProseMirror`, `buildDocFromSegments`, paragraph headers) and its ProseMirror plugins (highlight, find-replace, clip selection, context menu, labels, confidence, comments); needs every `prosemirror-*` peer and `@speakai/ui/transcript.css` |
+| `@speakai/ui/transcript-utils` | Transcript helpers with no ProseMirror dependency: speaker names and colors, confidence levels, paragraph grouping, time formatting, copy as text or HTML |
 
 </details>
 
@@ -378,7 +379,8 @@ import { SentimentComparisonBarChart } from "@speakai/ui/sentiment-comparison-ba
 import { DashboardWidgetView } from "@speakai/ui/dashboard-widgets";
 
 // Transcript editing (ProseMirror; needs the prosemirror-* peers)
-import { transcriptSchema, createHighlightPlugin } from "@speakai/ui/transcript";
+import { useTranscriptProseMirror, extractSegmentsFromDoc } from "@speakai/ui/transcript";
+import { speakerDisplayName } from "@speakai/ui/transcript-utils";
 ```
 
 <details>
@@ -2161,7 +2163,55 @@ Read-only transcript with speaker labels, timestamps and a highlight on the word
 | `highlightCurrent` | `boolean` | `true` | No |
 | `className` | `string` | — | No |
 
-For an editable transcript, `@speakai/ui/transcript` exports the ProseMirror schema (`transcriptSchema`) and plugins (highlight, find and replace, speaker filter, context menu, media keymap, edit commands, clip selection). It needs the `prosemirror-*` peer dependencies.
+### Transcript editor
+
+`@speakai/ui/transcript` exports an editable transcript: the `useTranscriptProseMirror` hook, the document builder (`buildDocFromSegments`, and `extractSegmentsFromDoc` to save), the ProseMirror schema and each plugin on its own. It needs all six `prosemirror-*` peer dependencies and its stylesheet:
+
+```css
+@import "@speakai/ui/styles.css";
+@import "@speakai/ui/transcript.css";
+```
+
+Speaker colors read `--speaker-lightness`, `--speaker-lightness-light` and `--speaker-chroma`. Set them from `SPEAKER_PALETTE` in `@speakai/shared`.
+
+```tsx
+import { useRef } from "react";
+import { extractSegmentsFromDoc, useTranscriptProseMirror } from "@speakai/ui/transcript";
+
+function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipForward, onSave }) {
+  const editorRef = useRef<HTMLDivElement>(null);
+  const { viewRef, isDirty, editorError } = useTranscriptProseMirror({
+    segments,
+    currentTime,
+    onSeek, // keep this and `segments` stable between renders: a new identity rebuilds the editor
+    editable: true,
+    editorRef,
+    onSkipBack,
+    onSkipForward,
+  });
+
+  if (editorError) return <p role="alert">{editorError}</p>;
+  return (
+    <>
+      <div ref={editorRef} className="transcript-container transcript-container--editing" />
+      <button disabled={!isDirty} onClick={() => viewRef.current && onSave(extractSegmentsFromDoc(viewRef.current.state.doc))}>
+        Save
+      </button>
+    </>
+  );
+}
+```
+
+| Option | Type | Default | What it does |
+|------|------|---------|----------|
+| `confidenceBands` | `{ low: boolean; veryLow: boolean }` | both `false` | Marks sentences the transcription was unsure of, while reading or editing |
+| `mediaKeymapOptions.jumpSeconds` | `number` | `5` | Length passed to `onSkipBack(seconds)` and `onSkipForward(seconds)` |
+| `mediaKeymapOptions.altArrowKeys` | `boolean` | `false` | Alt+Left/Right jump, Alt+Down/Up change speed |
+| `mediaKeymapOptions.jumpBackOnModJ` | `boolean` | `true` | Set `false` so Ctrl/Cmd+J only joins paragraphs |
+
+`extractSegmentsFromDoc(doc, { includeFeedback: true })` also returns each sentence's `feedback` remark.
+
+Pages that show a transcript without the editor can import the plain helpers from `@speakai/ui/transcript-utils`, which does not load ProseMirror.
 
 ---
 

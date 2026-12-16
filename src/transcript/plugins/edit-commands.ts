@@ -349,7 +349,8 @@ export function handleBackspaceKey(
       newBlockSentences.push(parentBlock.child(i));
     }
 
-    const newBlock = schema.node("transcript_block", prevBlock.attrs, newBlockSentences);
+    const feedback = [prevBlock.attrs.feedback, parentBlock.attrs.feedback].filter(Boolean).join("\n") || prevBlock.attrs.feedback;
+    const newBlock = schema.node("transcript_block", { ...prevBlock.attrs, feedback }, newBlockSentences);
 
     // The replace range below spans both paragraphs in full, so every block that
     // is not part of the merge has to be carried over — only the previous

@@ -40,7 +40,7 @@ export {
 export type { ContextMenuState } from "./transcript/plugins/context-menu";
 
 export { createMediaKeymapPlugin } from "./transcript/plugins/media-keymap";
-export type { MediaKeymapCallbacks } from "./transcript/plugins/media-keymap";
+export type { MediaKeymapCallbacks, MediaKeymapOptions } from "./transcript/plugins/media-keymap";
 
 export { createEditCommandsPlugin } from "./transcript/plugins/edit-commands";
 
@@ -82,3 +82,30 @@ export { getWordIndex } from "./transcript/utils/word-index";
 export type { WordIndex, WordIndexBlock } from "./transcript/utils/word-index";
 
 export { extractSegmentsFromDoc, validateTimestampPair } from "./transcript/utils/entities";
+export type { ExtractSegmentsOptions, TranscriptSegmentWithFeedback } from "./transcript/utils/entities";
+
+export { buildDocFromSegments } from "./transcript/editor/build-doc";
+
+export { createTranscriptNodeViews, ParagraphHeaderNodeView } from "./transcript/editor/paragraph-header-view";
+export type { ParagraphHeaderCallbacks } from "./transcript/editor/paragraph-header-view";
+
+export {
+  createConfidencePlugin,
+  confidencePluginKey,
+  setConfidenceHighlight,
+} from "./transcript/editor/confidence-plugin";
+
+export {
+  createCommentAnchorsPlugin,
+  commentAnchorsPluginKey,
+  setCommentAnchors,
+  COMMENT_DOM,
+} from "./transcript/editor/comment-anchors-plugin";
+export type { CommentAnchorRange, CommentAnchorsState } from "./transcript/editor/comment-anchors-plugin";
+
+export { applySpeakerRename } from "./transcript/editor/apply-speaker-rename";
+
+export { useTranscriptProseMirror, createEditablePlugins } from "./transcript/editor/use-transcript-prosemirror";
+export type { UseTranscriptProseMirrorParams } from "./transcript/editor/use-transcript-prosemirror";
+
+export * from "./transcript-utils";

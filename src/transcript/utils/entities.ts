@@ -7,6 +7,7 @@
 
 import type { Node as PMNode, Schema } from "prosemirror-model";
 import type { ITranscriptSegment, IWordEntity } from "@speakai/shared";
+import { formatTimecode } from "./time";
 import { maxSentenceId, parseNumericId } from "./ids";
 import { collectWordRuns } from "./word-index";
 
@@ -18,12 +19,23 @@ function isSentimentScore(value: unknown): value is SentimentScore {
   return (["compound", "neg", "neu", "pos"] as const).every((key) => typeof score[key] === "number");
 }
 
+/** A segment that carries a reviewer remark, as professional transcript revisions store it. */
+export type TranscriptSegmentWithFeedback = ITranscriptSegment & { feedback?: string };
+
+export interface ExtractSegmentsOptions {
+  /** Keep each sentence's `feedback` remark. Off by default: transcript APIs that do not know the field refuse it. */
+  includeFeedback?: boolean;
+}
+
 /**
  * Extract transcript segments from a ProseMirror document.
  * Walks the doc tree and rebuilds ITranscriptSegment[] from the node attributes.
  */
-export function extractSegmentsFromDoc(doc: PMNode): ITranscriptSegment[] {
-  const segments: ITranscriptSegment[] = [];
+export function extractSegmentsFromDoc(
+  doc: PMNode,
+  { includeFeedback = false }: ExtractSegmentsOptions = {}
+): TranscriptSegmentWithFeedback[] {
+  const segments: TranscriptSegmentWithFeedback[] = [];
   // Missing or repeated ids are re-minted above the doc's highest id so they never collide.
   let nextId = maxSentenceId(doc) + 1;
   const usedIds = new Set<number>();
@@ -53,8 +65,8 @@ export function extractSegmentsFromDoc(doc: PMNode): ITranscriptSegment[] {
         language: node.attrs.language || "",
         instances: [
           {
-            start: formatTime(startInSec),
-            end: formatTime(endInSec),
+            start: formatTimecode(startInSec),
+            end: formatTimecode(endInSec),
             startInSec,
             endInSec,
           },
@@ -62,6 +74,7 @@ export function extractSegmentsFromDoc(doc: PMNode): ITranscriptSegment[] {
         speaker: node.attrs.speaker?.userId ? node.attrs.speaker : undefined,
         entities: entities.length > 0 ? entities : undefined,
         ...(score ? { score } : {}),
+        ...(includeFeedback && typeof node.attrs.feedback === "string" ? { feedback: node.attrs.feedback } : {}),
       });
 
       return false; // Don't descend further
@@ -101,27 +114,6 @@ function extractWordEntities(node: PMNode): IWordEntity[] {
       endInSec: parseFloat(mark.attrs.endInSec || "0"),
     },
   }));
-}
-
-/**
- * Format seconds into H:MM:SS string for instances.
- */
-/**
- * Formats seconds as HH:MM:SS.mmm, matching the transcription source.
- *
- * Milliseconds are significant: these strings feed caption and subtitle
- * exports, and truncating to whole seconds silently degrades every segment on
- * each save.
- */
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "00:00:00.000";
-  // Round to milliseconds first so 9.9996 does not format as 09.999.
-  const totalMs = Math.round(seconds * 1000);
-  const h = Math.floor(totalMs / 3600000);
-  const m = Math.floor((totalMs % 3600000) / 60000);
-  const s = Math.floor((totalMs % 60000) / 1000);
-  const ms = totalMs % 1000;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(ms).padStart(3, "0")}`;
 }
 
 /** Returns true when [start, end] is a valid, ordered, finite, non-negative time pair. */
