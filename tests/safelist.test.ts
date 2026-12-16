@@ -26,8 +26,6 @@ describe.skipIf(!isBuilt(CSS))("Safelist integrity (dist/styles.css)", () => {
     "bg-info/10",
     "text-danger-foreground",
     "hover:bg-danger/90",
-    "bg-claude-fill",
-    "border-claude-border!",
   ])('safelist contains critical class "%s"', (cls) => {
     expect(readSafelist().has(cls)).toBe(true);
   });

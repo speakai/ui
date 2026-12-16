@@ -11,12 +11,11 @@ describe("SSOButton", () => {
     expect(screen.getByRole("button", { name })).toBeInTheDocument();
   });
 
-  it("uses the Claude color tokens instead of the theme colors", () => {
+  it("styles the Claude button like the other providers", () => {
     render(<SSOButton provider="claude" />);
-    const classes = screen.getByRole("button").className.split(" ");
-    expect(classes).toEqual(expect.arrayContaining(["bg-claude-fill", "text-claude-text", "border-claude-border!"]));
-    expect(classes).not.toContain("bg-background");
-    expect(classes).not.toContain("text-foreground");
+    const claude = screen.getByRole("button").className;
+    render(<SSOButton provider="google" />);
+    expect(screen.getByRole("button", { name: "Continue with Google" }).className).toBe(claude);
   });
 
   it("hides the Claude logo from screen readers", () => {

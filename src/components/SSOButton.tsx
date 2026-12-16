@@ -42,14 +42,6 @@ const actionLabels: Record<NonNullable<SSOButtonProps["action"]>, string> = {
   register: "Sign up with",
 };
 
-const themedStyle =
-  "gap-3 border-input bg-background px-4 py-2.5 font-medium text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
-
-// The unlayered `* { border-color }` base rule in globals.css beats layered utilities, so the border color needs `!`.
-// Anthropic's button allows resizing only by scaling every size together; 1.05x makes it 42px like the other providers.
-const claudeStyle =
-  "min-h-[42px] gap-[10.5px] rounded-[8.4px] border-claude-border! bg-claude-fill px-[12.6px] py-[8.4px] font-claude text-[14.7px] font-medium text-claude-text hover:bg-claude-fill-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-claude-text focus-visible:ring-2 focus-visible:ring-claude-fill";
-
 // ── SVG Icons ────────────────────────────────────────────────────────────────
 
 const GoogleIcon = () => (
@@ -105,7 +97,7 @@ const MicrosoftIcon = () => (
 
 const ClaudeIcon = () => (
   <svg
-    className="h-[21px] w-[21px] shrink-0"
+    className="h-5 w-5 shrink-0"
     viewBox="0 0 24 24"
     aria-hidden="true"
   >
@@ -123,12 +115,6 @@ const providerIcons: Record<SSOProvider, FC> = {
   claude: ClaudeIcon,
 };
 
-const providerStyles: Record<SSOProvider, string> = {
-  google: themedStyle,
-  apple: themedStyle,
-  microsoft: themedStyle,
-  claude: claudeStyle,
-};
 
 // ── SSOButton ────────────────────────────────────────────────────────────────
 
@@ -153,8 +139,9 @@ export const SSOButton = forwardRef<HTMLButtonElement, SSOButtonProps>(
         ref={ref}
         type="button"
         className={cn(
-          "inline-flex w-full items-center justify-center rounded-lg border text-sm transition-colors",
-          providerStyles[provider],
+          "inline-flex w-full items-center justify-center gap-3 rounded-lg border border-input bg-background px-4 py-2.5 text-sm font-medium text-foreground transition-colors",
+          "hover:bg-accent hover:text-accent-foreground",
+          "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
           "disabled:pointer-events-none disabled:opacity-50",
           className,
         )}
