@@ -11,21 +11,12 @@ describe("SSOButton", () => {
     expect(screen.getByRole("button", { name })).toBeInTheDocument();
   });
 
-  it("keeps Anthropic's colors with a dark variant instead of the theme colors", () => {
+  it("uses the Claude color tokens instead of the theme colors", () => {
     render(<SSOButton provider="claude" />);
     const classes = screen.getByRole("button").className.split(" ");
-    expect(classes).toEqual(
-      expect.arrayContaining([
-        "bg-claude-fill",
-        "text-claude-text",
-        "border-claude-border!",
-        "dark:bg-claude-dark-fill",
-        "dark:text-claude-dark-text",
-        "dark:border-claude-dark-border!",
-      ]),
-    );
-    expect(classes).not.toEqual(expect.arrayContaining(["bg-background"]));
-    expect(classes).not.toEqual(expect.arrayContaining(["text-foreground"]));
+    expect(classes).toEqual(expect.arrayContaining(["bg-claude-fill", "text-claude-text", "border-claude-border!"]));
+    expect(classes).not.toContain("bg-background");
+    expect(classes).not.toContain("text-foreground");
   });
 
   it("hides the Claude logo from screen readers", () => {

@@ -42,20 +42,12 @@ const actionLabels: Record<NonNullable<SSOButtonProps["action"]>, string> = {
   register: "Sign up with",
 };
 
-const themedStyle = cn(
-  "gap-3 border-input bg-background px-4 py-2.5 font-medium text-foreground",
-  "hover:bg-accent hover:text-accent-foreground",
-  "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-);
+const themedStyle =
+  "gap-3 border-input bg-background px-4 py-2.5 font-medium text-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 
-// The unlayered `* { border-color }` base rule in globals.css beats layered utilities, so the border colors need `!`.
-const claudeStyle = cn(
-  "min-h-10 gap-2.5 border-claude-border! bg-claude-fill px-3 py-2 font-claude font-medium text-claude-text",
-  "hover:bg-claude-fill-hover",
-  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-claude-text focus-visible:ring-2 focus-visible:ring-claude-fill",
-  "dark:border-claude-dark-border! dark:bg-claude-dark-fill dark:text-claude-dark-text dark:hover:bg-claude-dark-fill-hover",
-  "dark:focus-visible:outline-claude-dark-text dark:focus-visible:ring-claude-dark-fill",
-);
+// The unlayered `* { border-color }` base rule in globals.css beats layered utilities, so the border color needs `!`.
+const claudeStyle =
+  "min-h-10 gap-2.5 border-claude-border! bg-claude-fill px-3 py-2 font-claude font-medium text-claude-text hover:bg-claude-fill-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-claude-text focus-visible:ring-2 focus-visible:ring-claude-fill";
 
 // ── SVG Icons ────────────────────────────────────────────────────────────────
 
@@ -130,7 +122,6 @@ const providerIcons: Record<SSOProvider, FC> = {
   claude: ClaudeIcon,
 };
 
-// Claude's button follows Anthropic's brand rules: fixed colors, system font and sizes, never the theme color.
 const providerStyles: Record<SSOProvider, string> = {
   google: themedStyle,
   apple: themedStyle,
