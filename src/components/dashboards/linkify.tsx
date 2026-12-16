@@ -3,14 +3,23 @@ import type { ReactNode } from "react";
 const LINK_PATTERN = /\[([^\]\n]+)\]\(([^)\s]+)\)|https?:\/\/[^\s<>"]+/gi;
 const TRAILING_PUNCTUATION = /[.,;:!?'"\]}]$/;
 
-/** Returns the URL only when it parses as http(s); otherwise null. */
-function safeHttpUrl(raw: string): string | null {
+/** Returns the URL only when it parses with one of the allowed protocols; otherwise null. */
+function safeUrl(raw: string, protocols: readonly string[]): string | null {
   try {
-    const url = new URL(raw);
-    return url.protocol === "http:" || url.protocol === "https:" ? raw : null;
+    return protocols.includes(new URL(raw).protocol) ? raw : null;
   } catch {
     return null;
   }
+}
+
+/** Returns the URL only when it parses as http(s); otherwise null. */
+function safeHttpUrl(raw: string): string | null {
+  return safeUrl(raw, ["http:", "https:"]);
+}
+
+/** Returns the URL only when it parses as https; otherwise null. For links built from data, such as a link column. */
+export function safeHttpsUrl(raw: string): string | null {
+  return safeUrl(raw, ["https:"]);
 }
 
 /** Trims sentence punctuation and an unbalanced closing paren off a bare URL. */
