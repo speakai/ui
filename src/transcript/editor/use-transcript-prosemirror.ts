@@ -47,6 +47,8 @@ export interface UseTranscriptProseMirrorParams {
   editable: boolean;
   /** False lets a click on the text only place the cursor; a play button then shows beside the time fields while editing. Default true. Read when the editor is built. */
   seekOnTextClick?: boolean;
+  /** A new paragraph time moves every sentence in proportion instead of only the first one. Default false. Read when the editor is built. */
+  timesMoveWholeParagraph?: boolean;
   /** What joining two paragraphs does to their speaker and spacing. Read when the editor is built. */
   editCommandOptions?: EditCommandOptions;
   /** Which confidence levels to mark. Both off means nothing is marked. */
@@ -108,6 +110,7 @@ export function useTranscriptProseMirror({
   onSeek,
   editable,
   seekOnTextClick = true,
+  timesMoveWholeParagraph = false,
   editCommandOptions,
   confidenceBands,
   editorRef,
@@ -269,7 +272,7 @@ export function useTranscriptProseMirror({
         onParagraphDeleted: onParagraphDeletedRef.current
           ? () => onParagraphDeletedRef.current?.()
           : undefined,
-      }), editable, { playButtonWhileEditing: !seekOnTextClick });
+      }), editable, { playButtonWhileEditing: !seekOnTextClick, timesMoveWholeParagraph });
 
       const viewConfig: DirectEditorProps = {
         state,

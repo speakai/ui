@@ -832,7 +832,7 @@ const segment = (id: number, speakerId: string, text: string) => ({
 const segments = [segment(1, "Ana", "Stop now."), segment(2, "Ben", "We agree."), segment(3, "Ben", "Fine.")];
 
 /** Presses the key at the start of the second paragraph, through the real plugin chain. */
-function join(key: "j" | "Backspace", options?: EditCommandOptions, source = segments) {
+function join(key: "j" | "J" | "Backspace", options?: EditCommandOptions, source = segments) {
   let state = EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins(options) });
   state = setCursor(state, 1, 0);
   const before = state.doc;
@@ -841,7 +841,7 @@ function join(key: "j" | "Backspace", options?: EditCommandOptions, source = seg
     get state() { return state; },
     dispatch(tr: typeof state.tr) { state = state.apply(tr); },
   } as unknown as EditorView;
-  const event = new KeyboardEvent("keydown", { key, ctrlKey: key === "j", cancelable: true });
+  const event = new KeyboardEvent("keydown", { key, ctrlKey: key !== "Backspace", cancelable: true });
   state.plugins.some((plugin) => plugin.props.handleKeyDown?.call(plugin as never, view, event));
   return {
     saved: extractSegmentsFromDoc(state.doc),
@@ -872,6 +872,62 @@ describe("joining a paragraph to another speaker's", () => {
       expect(new Set(words)).toEqual(new Set(["Ana"]));
     }
     expect(undoRestores()).toBe(true);
+  });
+});
+
+describe("Backspace at the start of a later sentence of a paragraph", () => {
+  const words = (text: string) => text.split(" ");
+
+  function pressBeforeThree(source: typeof segments, options?: EditCommandOptions) {
+    let state = EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins(options) });
+    const before = state.doc;
+    before.descendants((node, pos) => {
+      if (node.type.name !== "sentence" || node.textContent !== "Three.") return;
+      state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos + 1)));
+    });
+    const view = {
+      editable: true,
+      get state() { return state; },
+      dispatch(tr: typeof state.tr) { state = state.apply(tr); },
+    } as unknown as EditorView;
+    const event = new KeyboardEvent("keydown", { key: "Backspace", cancelable: true });
+    state.plugins.some((plugin) => plugin.props.handleKeyDown?.call(plugin as never, view, event));
+    const paragraphs: string[][] = [];
+    state.doc.forEach((paragraph) => {
+      const sentences: string[] = [];
+      paragraph.descendants((node) => {
+        if (node.type.name === "sentence") sentences.push(node.textContent);
+      });
+      paragraphs.push(sentences);
+    });
+    return { paragraphs, state, undoRestores: () => undo(state, view.dispatch) && state.doc.eq(before) };
+  }
+  const source = [segment(1, "Ana", "One."), segment(2, "Ben", "Two."), segment(3, "Ben", "Three."), segment(4, "Ben", "Four.")];
+
+  it("joins the sentence before it with joinWithinParagraph, keeping every word and the rest of the paragraph", () => {
+    const { paragraphs, state, undoRestores } = pressBeforeThree(source, { joinWithinParagraph: true, joinAddsSpace: true });
+    expect(paragraphs).toEqual([["One."], ["Two. Three.", "Four."]]);
+    const [, joined] = extractSegmentsFromDoc(state.doc);
+    expect(joined.entities?.map((word) => word.text)).toEqual(words("Two. Three."));
+    expect(joined.instances[0]).toMatchObject({ startInSec: 2, endInSec: 4 });
+    expect(undoRestores()).toBe(true);
+  });
+
+  it("does the same in the first paragraph", () => {
+    expect(pressBeforeThree(source.slice(1), { joinWithinParagraph: true }).paragraphs).toEqual([["Two.Three.", "Four."]]);
+  });
+
+  it("without the option joins the paragraph above", () => {
+    expect(pressBeforeThree(source).paragraphs[0][0]).toBe("One.Three.");
+  });
+});
+
+describe("Ctrl+J with caps lock on", () => {
+  it.each([
+    [undefined, 2],
+    [{ joinWithCapsLock: true }, 1],
+  ])("with options %o leaves %i paragraphs", (options, paragraphs) => {
+    expect(join("J", options).paragraphs).toBe(paragraphs);
   });
 });
 

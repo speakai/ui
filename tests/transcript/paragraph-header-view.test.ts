@@ -12,8 +12,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { EditorView } from "prosemirror-view";
 import { EditorState } from "prosemirror-state";
-import { history } from "prosemirror-history";
-import { transcriptSchema } from "../../src/transcript";
+import { history, undo } from "prosemirror-history";
+import { buildDocFromSegments, extractSegmentsFromDoc, transcriptSchema } from "../../src/transcript";
 import { createTranscriptNodeViews, ParagraphHeaderNodeView } from "../../src/transcript/editor/paragraph-header-view";
 
 function buildTestDoc(
@@ -289,6 +289,63 @@ describe("ParagraphHeaderNodeView", () => {
       expect(blockNode?.type.name).toBe("transcript_block");
       expect(blockNode?.attrs.startInSec).toBe(5);
       expect(blockNode?.attrs.endInSec).toBe(15);
+    });
+  });
+
+  describe("the time of a paragraph with several sentences", () => {
+    const sentence = (id: number, startInSec: number, endInSec: number) => ({
+      id, speakerId: "1", text: `S${id}`, confidence: 1,
+      instances: [{ start: "", end: "", startInSec, endInSec }],
+      entities: [{ text: `S${id}`, instances: { startInSec, endInSec } }],
+    });
+
+    function retime(source: ReturnType<typeof sentence>[], values: [string?, string?], timesMoveWholeParagraph?: boolean) {
+      mount = document.createElement("div");
+      document.body.appendChild(mount);
+      view = new EditorView(mount, {
+        state: EditorState.create({ doc: buildDocFromSegments(source), plugins: [history()] }),
+        nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true, { timesMoveWholeParagraph }),
+      });
+      const before = view.state.doc;
+      const inputs = mount.querySelectorAll<HTMLInputElement>(".time-input");
+      values.forEach((value, index) => {
+        if (value) inputs[index].value = value;
+      });
+      vi.useFakeTimers();
+      inputs[1].dispatchEvent(new Event("blur"));
+      vi.advanceTimersByTime(150);
+      vi.useRealTimers();
+      const saved = extractSegmentsFromDoc(view.state.doc);
+      const range = ({ startInSec, endInSec }: { startInSec: number; endInSec: number }) => [startInSec, endInSec];
+      return {
+        isSame: view.state.doc.eq(before),
+        undoRestores: () => undo(view.state, view.dispatch) && view.state.doc.eq(before),
+        sentences: saved.map((item) => range(item.instances[0])),
+        words: saved.map((item) => range(item.entities![0].instances as never)),
+        paragraph: [view.state.doc.firstChild!.attrs.start, view.state.doc.firstChild!.attrs.end],
+      };
+    }
+    const three = [sentence(1, 10, 12), sentence(2, 12, 16), sentence(3, 17, 20)];
+
+    it("moves every sentence and word in proportion with timesMoveWholeParagraph, in one undo", () => {
+      const result = retime(three, ["00:20", "00:40"], true);
+      expect(result.sentences).toEqual([[20, 24], [24, 32], [34, 40]]);
+      expect(result.words).toEqual([[20, 24], [24, 32], [34, 40]]);
+      expect(result.paragraph).toEqual([20, 40]);
+      expect(result.undoRestores()).toBe(true);
+    });
+
+    it("changes nothing when a field is left as it was, also when the exact time has more digits than shown", () => {
+      expect(retime([sentence(1, 10.12345, 12), sentence(2, 12, 20.98765)], [], true).isSame).toBe(true);
+    });
+
+    it("shares the new time evenly when the old one has no length", () => {
+      const result = retime([sentence(1, 5, 5), sentence(2, 5, 5)], ["00:10", "00:20"], true);
+      expect(result.sentences).toEqual([[10, 15], [15, 20]]);
+    });
+
+    it("without the option gives the whole time to the first sentence, also when nothing was typed", () => {
+      expect(retime(three, []).sentences).toEqual([[10, 20], [12, 16], [17, 20]]);
     });
   });
 

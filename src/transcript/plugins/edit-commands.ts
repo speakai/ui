@@ -48,6 +48,10 @@ export interface EditCommandOptions {
   joinKeepsSpeaker?: boolean;
   /** Backspace puts a space between the two joined sentences when there is none. */
   joinAddsSpace?: boolean;
+  /** Backspace before a later sentence joins the one before it. Without this it joins the paragraph above and loses the sentences between. */
+  joinWithinParagraph?: boolean;
+  /** Mod-j also joins while caps lock is on. */
+  joinWithCapsLock?: boolean;
 }
 
 type PMNode = import("prosemirror-model").Node;
@@ -233,7 +237,7 @@ export function duplicateParagraphCommand(
 export function handleBackspaceKey(
   state: EditorState,
   dispatch?: (tr: Transaction) => void,
-  { joinKeepsSpeaker = false, joinAddsSpace = false }: EditCommandOptions = {}
+  { joinKeepsSpeaker = false, joinAddsSpace = false, joinWithinParagraph = false }: EditCommandOptions = {}
 ): boolean {
   const { selection, schema } = state;
 
@@ -274,10 +278,12 @@ export function handleBackspaceKey(
   const $sentencePos = state.doc.resolve(sentencePos);
   const parentBlock = $sentencePos.parent;
   const sentenceIndexInBlock = $sentencePos.index();
+  const cursorBlockIndex = $sentencePos.index($sentencePos.depth - 1);
+  const staysInParagraph = joinWithinParagraph && cursorBlockIndex > 0;
 
   // For Case 2 (first sentence in block), check that a previous paragraph exists.
   // This check is surfaced before dispatch so probes also return false correctly.
-  if (sentenceIndexInBlock === 0) {
+  if (sentenceIndexInBlock === 0 && !staysInParagraph) {
     if (paragraphPos === 0) return false;
     const $paragraphPosCheck = state.doc.resolve(paragraphPos);
     if ($paragraphPosCheck.index() === 0) return false;
@@ -343,17 +349,13 @@ export function handleBackspaceKey(
       return true;
     }
 
-    // Case 2: first sentence in block — merge into previous paragraph.
-    // (Pre-dispatch guard already verified paragraphPos > 0 and paragraphIndexInDoc > 0.)
-    const $paragraphPos = state.doc.resolve(paragraphPos);
-    const docNode = $paragraphPos.parent;
-    const paragraphIndexInDoc = $paragraphPos.index();
+    // Case 2: the pre-dispatch guard already verified that there is a block or paragraph to merge into.
+    const prevParagraphNode = staysInParagraph ? paragraphNode : state.doc.resolve(paragraphPos).nodeBefore!;
+    const prevParagraphPos = staysInParagraph ? paragraphPos : paragraphPos - prevParagraphNode.nodeSize;
 
-    const prevParagraphNode = docNode.child(paragraphIndexInDoc - 1);
-    const prevParagraphPos = paragraphPos - prevParagraphNode.nodeSize;
-
-    // Get the last block and last sentence of the previous paragraph.
-    const prevBlock = prevParagraphNode.child(prevParagraphNode.childCount - 1);
+    // Get the last block and last sentence ahead of the cursor's block.
+    const prevBlockIndex = (staysInParagraph ? cursorBlockIndex : prevParagraphNode.childCount) - 1;
+    const prevBlock = prevParagraphNode.child(prevBlockIndex);
     const lastSentenceInPrevBlock = prevBlock.child(prevBlock.childCount - 1);
 
     const mergedStartTime = lastSentenceInPrevBlock.attrs.startInSec ?? 0;
@@ -401,14 +403,10 @@ export function handleBackspaceKey(
     // is not part of the merge has to be carried over — only the previous
     // paragraph's last block and the cursor's block are consumed by it.
     const blocksBeforeMerge: import("prosemirror-model").Node[] = [];
-    for (let i = 0; i < prevParagraphNode.childCount - 1; i++) {
+    for (let i = 0; i < prevBlockIndex; i++) {
       blocksBeforeMerge.push(prevParagraphNode.child(i));
     }
 
-    let cursorBlockIndex = 0;
-    paragraphNode.forEach((blk, _offset, index) => {
-      if (blk === parentBlock) cursorBlockIndex = index;
-    });
     const blocksAfterMerge: import("prosemirror-model").Node[] = [];
     for (let i = cursorBlockIndex + 1; i < paragraphNode.childCount; i++) {
       blocksAfterMerge.push(paragraphNode.child(i));
@@ -921,7 +919,7 @@ export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
         const { state, dispatch } = view;
 
         // Mod-j → merge paragraphs
-        if (isMod(event) && !event.shiftKey && event.key === "j") {
+        if (isMod(event) && !event.shiftKey && (event.key === "j" || (options.joinWithCapsLock && event.key === "J"))) {
           event.preventDefault();
           return mergeParagraphsCommand(state, dispatch, options);
         }

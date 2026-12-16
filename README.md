@@ -2211,6 +2211,9 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 | `savedParagraphs` | `{ sentences: { id: number }[] }[]` | none | Rebuilds these paragraphs instead of grouping by speaker, pause and length. Keep its identity stable. `buildDocFromSegments(segments, { paragraphs })` takes the same list |
 | `editCommandOptions.joinKeepsSpeaker` | `boolean` | `false` | A paragraph joined to another speaker's takes that speaker, on its sentences and words too |
 | `editCommandOptions.joinAddsSpace` | `boolean` | `false` | Backspace puts a space between the two joined sentences |
+| `editCommandOptions.joinWithinParagraph` | `boolean` | `false` | Backspace before a later sentence of a paragraph joins the sentence before it. Without it the paragraph above is joined and the sentences between are removed |
+| `editCommandOptions.joinWithCapsLock` | `boolean` | `false` | Ctrl/Cmd+J also joins while caps lock is on |
+| `timesMoveWholeParagraph` | `boolean` | `false` | A new paragraph time moves every sentence and word in proportion, and leaving a time field unchanged changes nothing. Without it the first sentence takes the whole time |
 | `seekOnTextClick` | `boolean` | `true` | Set `false` so a click on the text only places the cursor. A play button then shows in the paragraph header while editing |
 
 The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.

@@ -6,6 +6,7 @@ import {
   ReactNode,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -34,6 +35,8 @@ const alignVerticalStyles: Record<Align, string> = {
   center: "top-1/2 -translate-y-1/2",
   end: "bottom-0",
 };
+
+const TRIGGER_CONTROL = "button, a[href], [role='button'], [role='combobox']";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -71,6 +74,8 @@ export const Popover = forwardRef<HTMLDivElement, PopoverProps>(
   ) => {
     const [internalOpen, setInternalOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLDivElement>(null);
+    const triggerId = useId();
 
     const isControlled = controlledOpen !== undefined;
     const isOpen = isControlled ? controlledOpen : internalOpen;
@@ -121,6 +126,18 @@ export const Popover = forwardRef<HTMLDivElement, PopoverProps>(
       return () => document.removeEventListener("keydown", handleKeyDown);
     }, [isOpen, setOpen]);
 
+    // ARIA state is only valid on the control itself, which a trigger may wrap (in a Tooltip, for example).
+    useEffect(() => {
+      const control = triggerRef.current?.querySelector(TRIGGER_CONTROL);
+      if (!control) return;
+      const own = Object.entries({
+        "aria-expanded": String(isOpen),
+        "aria-haspopup": "dialog",
+      }).filter(([name]) => !control.hasAttribute(name));
+      own.forEach(([name, value]) => control.setAttribute(name, value));
+      return () => own.forEach(([name]) => control.removeAttribute(name));
+    });
+
     // Determine alignment styles based on side
     const isVerticalSide = side === "top" || side === "bottom";
     const alignStyles = isVerticalSide
@@ -136,10 +153,10 @@ export const Popover = forwardRef<HTMLDivElement, PopoverProps>(
         <div ref={containerRef}>
           {/* Trigger */}
           <div
+            ref={triggerRef}
+            id={triggerId}
             onClick={handleToggle}
             className="inline-flex cursor-pointer"
-            aria-expanded={isOpen}
-            aria-haspopup="true"
           >
             {trigger}
           </div>
@@ -153,6 +170,7 @@ export const Popover = forwardRef<HTMLDivElement, PopoverProps>(
                 alignStyles,
               )}
               role="dialog"
+              aria-labelledby={triggerId}
             >
               {children}
             </div>

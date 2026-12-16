@@ -4,6 +4,7 @@ import type {
   ViewMutationRecord,
 } from "prosemirror-view";
 import type { Node as PMNode } from "prosemirror-model";
+import type { Transaction } from "prosemirror-state";
 import { validateTimestampPair } from "../utils/entities";
 import { formatDuration, formatTimecode, toSeconds as parseTimeToSeconds } from "../utils/time";
 import { speakerDisplayName, speakerHue } from "../utils/speaker";
@@ -11,6 +12,8 @@ import { speakerDisplayName, speakerHue } from "../utils/speaker";
 export interface ParagraphHeaderOptions {
   /** Show the play button beside the time fields in edit mode too. Default false. */
   playButtonWhileEditing?: boolean;
+  /** A new time moves every sentence in proportion, and an unchanged field changes nothing. Without this the first sentence takes the whole time. Default false. */
+  timesMoveWholeParagraph?: boolean;
 }
 
 export interface ParagraphHeaderCallbacks {
@@ -160,7 +163,7 @@ export class ParagraphHeaderNodeView implements NodeView {
     getPos: () => number | undefined,
     private getCallbacks: () => ParagraphHeaderCallbacks,
     isEditing: boolean,
-    { playButtonWhileEditing = false }: ParagraphHeaderOptions = {},
+    private options: ParagraphHeaderOptions = {},
   ) {
     this.node = node;
     this.view = view;
@@ -222,7 +225,7 @@ export class ParagraphHeaderNodeView implements NodeView {
     speakerSection.appendChild(name);
 
     if (isEditing) {
-      if (playButtonWhileEditing) this.buildPlayButton(speakerSection);
+      if (options.playButtonWhileEditing) this.buildPlayButton(speakerSection);
       this.buildEditModeControls(speakerSection);
     } else {
       this.buildPlayButton(speakerSection);
@@ -489,6 +492,57 @@ export class ParagraphHeaderNodeView implements NodeView {
       return;
     }
 
+    const tr = this.view.state.tr;
+    if (this.options.timesMoveWholeParagraph) {
+      const { start, end } = this.node.attrs;
+      // The fields round to milliseconds, so an unedited one must not replace the exact time
+      const keepExact = (old: unknown, typed: number) =>
+        formatTimecode(Number(old) || 0) === formatTimecode(typed) ? Number(old) || 0 : typed;
+      const newStart = keepExact(start, startInSec);
+      const newEnd = keepExact(end, endInSec);
+      if (newStart === (Number(start) || 0) && newEnd === (Number(end) || 0)) return;
+      this.retimeParagraph(tr, containerPos, newStart, newEnd);
+    } else {
+      this.retimeBlock(tr, blockPos, blockNode, startInSec, endInSec);
+      tr.setNodeMarkup(containerPos, null, {
+        ...this.node.attrs,
+        start: startInSec,
+        end: endInSec,
+      });
+    }
+
+    this.view.dispatch(tr);
+  }
+
+  /** Stretch every block from the paragraph's old time onto its new one. */
+  private retimeParagraph(tr: Transaction, containerPos: number, start: number, end: number): void {
+    const seconds = (value: unknown) => Number(value) || 0;
+    const blocks: { node: PMNode; offset: number; from: number; to: number }[] = [];
+    this.node.forEach((node, offset) => {
+      const { startInSec, startTime, endInSec, endTime } = node.attrs;
+      blocks.push({ node, offset, from: seconds(startInSec ?? startTime), to: seconds(endInSec ?? endTime) });
+    });
+    const oldStart = Math.min(...blocks.map(({ from }) => from));
+    const oldDuration = Math.max(...blocks.map(({ to }) => to)) - oldStart;
+    const duration = end - start;
+
+    blocks.forEach(({ node, offset, from, to }, index) => {
+      // Blocks without usable times share the new time evenly
+      const place = (time: number, share: number) =>
+        start + (oldDuration > 0 ? (time - oldStart) / oldDuration : share / blocks.length) * duration;
+      this.retimeBlock(tr, containerPos + 1 + offset, node, place(from, index), place(to, index + 1));
+    });
+    tr.setNodeMarkup(containerPos, null, { ...this.node.attrs, start, end });
+  }
+
+  /** Give one block a new time and move its sentences and words in proportion. */
+  private retimeBlock(
+    tr: Transaction,
+    blockPos: number,
+    blockNode: PMNode,
+    startInSec: number,
+    endInSec: number,
+  ): void {
     const oldStartInSec: number =
       blockNode.attrs.startInSec ?? blockNode.attrs.startTime ?? 0;
     const oldEndInSec: number =
@@ -496,20 +550,12 @@ export class ParagraphHeaderNodeView implements NodeView {
     const oldBlockDuration = oldEndInSec - oldStartInSec;
     const newBlockDuration = endInSec - startInSec;
 
-    const tr = this.view.state.tr;
-
     tr.setNodeMarkup(blockPos, null, {
       ...blockNode.attrs,
       startInSec,
       endInSec,
       startTime: startInSec,
       endTime: endInSec,
-    });
-
-    tr.setNodeMarkup(containerPos, null, {
-      ...this.node.attrs,
-      start: startInSec,
-      end: endInSec,
     });
 
     // Count sentences for the zero-duration even-distribution branch.
@@ -601,8 +647,6 @@ export class ParagraphHeaderNodeView implements NodeView {
         return true;
       });
     });
-
-    this.view.dispatch(tr);
   }
 
   /**
