@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.40.0 (2026-12-16)
+
+- feat(dashboards): link column cells in the table widget (#112)
+
 ## v0.39.2 (2026-12-15)
 
 - fix(dashboards): rows-per-page chevron and full-width last text column (#111)
