@@ -503,12 +503,14 @@ export class ParagraphHeaderNodeView implements NodeView {
       if (newStart === (Number(start) || 0) && newEnd === (Number(end) || 0)) return;
       this.retimeParagraph(tr, containerPos, newStart, newEnd);
     } else {
-      this.retimeBlock(tr, blockPos, blockNode, startInSec, endInSec);
+      // Undo groups edits by the first and last step, so the paragraph goes between its block and the sentences
+      this.setBlockTime(tr, blockPos, blockNode, startInSec, endInSec);
       tr.setNodeMarkup(containerPos, null, {
         ...this.node.attrs,
         start: startInSec,
         end: endInSec,
       });
+      this.retimeSentences(tr, blockPos, blockNode, startInSec, endInSec);
     }
 
     this.view.dispatch(tr);
@@ -530,13 +532,27 @@ export class ParagraphHeaderNodeView implements NodeView {
       // Blocks without usable times share the new time evenly
       const place = (time: number, share: number) =>
         start + (oldDuration > 0 ? (time - oldStart) / oldDuration : share / blocks.length) * duration;
-      this.retimeBlock(tr, containerPos + 1 + offset, node, place(from, index), place(to, index + 1));
+      const blockPos = containerPos + 1 + offset;
+      const blockStart = place(from, index);
+      const blockEnd = place(to, index + 1);
+      this.setBlockTime(tr, blockPos, node, blockStart, blockEnd);
+      this.retimeSentences(tr, blockPos, node, blockStart, blockEnd);
     });
     tr.setNodeMarkup(containerPos, null, { ...this.node.attrs, start, end });
   }
 
-  /** Give one block a new time and move its sentences and words in proportion. */
-  private retimeBlock(
+  private setBlockTime(tr: Transaction, blockPos: number, blockNode: PMNode, startInSec: number, endInSec: number): void {
+    tr.setNodeMarkup(blockPos, null, {
+      ...blockNode.attrs,
+      startInSec,
+      endInSec,
+      startTime: startInSec,
+      endTime: endInSec,
+    });
+  }
+
+  /** Move a block's sentences and words onto its new time in proportion. */
+  private retimeSentences(
     tr: Transaction,
     blockPos: number,
     blockNode: PMNode,
@@ -549,14 +565,6 @@ export class ParagraphHeaderNodeView implements NodeView {
       blockNode.attrs.endInSec ?? blockNode.attrs.endTime ?? 0;
     const oldBlockDuration = oldEndInSec - oldStartInSec;
     const newBlockDuration = endInSec - startInSec;
-
-    tr.setNodeMarkup(blockPos, null, {
-      ...blockNode.attrs,
-      startInSec,
-      endInSec,
-      startTime: startInSec,
-      endTime: endInSec,
-    });
 
     // Count sentences for the zero-duration even-distribution branch.
     let sentenceCount = 0;

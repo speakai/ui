@@ -347,6 +347,14 @@ describe("ParagraphHeaderNodeView", () => {
     it("without the option gives the whole time to the first sentence, also when nothing was typed", () => {
       expect(retime(three, []).sentences).toEqual([[10, 20], [12, 16], [17, 20]]);
     });
+
+    it("stays out of the undo of an edit made right after it at the end of the paragraph", () => {
+      retime(three, ["00:08", "00:30"]);
+      const retimed = view.state.doc;
+      view.dispatch(view.state.tr.insert(retimed.firstChild!.nodeSize, retimed.firstChild!));
+      undo(view.state, view.dispatch);
+      expect(view.state.doc.eq(retimed)).toBe(true);
+    });
   });
 
   describe("timestamp save — invalid input", () => {
