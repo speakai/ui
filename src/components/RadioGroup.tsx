@@ -21,6 +21,8 @@ export interface RadioGroupProps extends Omit<HTMLAttributes<HTMLDivElement>, "o
   variant?: RadioGroupVariant;
   name?: string;
   disabled?: boolean;
+  /** Enter on an option submits the form around the group, as it does for native radio buttons. Default false. */
+  submitOnEnter?: boolean;
 }
 
 const orientationStyles: Record<RadioGroupOrientation, string> = {
@@ -38,6 +40,7 @@ export const RadioGroup = forwardRef<HTMLDivElement, RadioGroupProps>(
       variant = "default",
       name,
       disabled = false,
+      submitOnEnter = false,
       className,
       ...props
     },
@@ -73,6 +76,11 @@ export const RadioGroup = forwardRef<HTMLDivElement, RadioGroupProps>(
             }
             return;
           }
+          case "Enter":
+            if (!submitOnEnter) return;
+            e.preventDefault();
+            e.currentTarget.closest("form")?.requestSubmit();
+            return;
           default:
             return;
         }
@@ -88,7 +96,7 @@ export const RadioGroup = forwardRef<HTMLDivElement, RadioGroupProps>(
         );
         nextEl?.focus();
       },
-      [enabledOptions, value, onChange],
+      [enabledOptions, value, onChange, submitOnEnter],
     );
 
     return (

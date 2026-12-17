@@ -415,6 +415,24 @@ describe("ParagraphHeaderNodeView", () => {
     expect([event.defaultPrevented, document.activeElement === end]).toEqual([goesToEnd, goesToEnd]);
   });
 
+  it.each([[undefined, false], [true, true]])("a typed time is stored at once on leaving the fields, storeTimesOnBlur %s: %s", (storeTimesOnBlur, atOnce) => {
+    mount = document.createElement("div");
+    document.body.appendChild(mount);
+    view = new EditorView(mount, {
+      state: EditorState.create({ doc: buildTestDoc() }),
+      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true, { storeTimesOnBlur }),
+    });
+    const before = view.state.doc;
+    const [start, end] = mount.querySelectorAll<HTMLInputElement>(".time-input");
+    start.focus();
+    start.value = "00:01";
+    end.focus();
+    expect(view.state.doc).toBe(before);
+    end.value = "00:09";
+    end.blur();
+    expect([view.state.doc.child(0).attrs.start, view.state.doc.child(0).attrs.end].join() === "1,9").toBe(atOnce);
+  });
+
   describe("timestamp save — invalid input", () => {
     it("shows .time-editor-error and does NOT dispatch when start > end", () => {
       ({ view, mount } = mountEditor(true));

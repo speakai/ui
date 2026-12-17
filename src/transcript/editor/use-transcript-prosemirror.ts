@@ -51,6 +51,8 @@ export interface UseTranscriptProseMirrorParams {
   timesMoveWholeParagraph?: boolean;
   /** Shift+Tab in a start time field goes back to the control before it instead of to the end field. Default false. Read when the editor is built. */
   shiftTabLeavesTimeFields?: boolean;
+  /** Store a typed paragraph time as soon as the focus leaves the time fields instead of 100 ms later. Default false. Read when the editor is built. */
+  storeTimesOnBlur?: boolean;
   /** What joining two paragraphs does to their speaker and spacing. Read when the editor is built. */
   editCommandOptions?: EditCommandOptions;
   /** Which confidence levels to mark. Both off means nothing is marked. */
@@ -114,6 +116,7 @@ export function useTranscriptProseMirror({
   seekOnTextClick = true,
   timesMoveWholeParagraph = false,
   shiftTabLeavesTimeFields = false,
+  storeTimesOnBlur = false,
   editCommandOptions,
   confidenceBands,
   editorRef,
@@ -275,7 +278,7 @@ export function useTranscriptProseMirror({
         onParagraphDeleted: onParagraphDeletedRef.current
           ? () => onParagraphDeletedRef.current?.()
           : undefined,
-      }), editable, { playButtonWhileEditing: !seekOnTextClick, timesMoveWholeParagraph, shiftTabLeavesTimeFields });
+      }), editable, { playButtonWhileEditing: !seekOnTextClick, timesMoveWholeParagraph, shiftTabLeavesTimeFields, storeTimesOnBlur });
 
       const viewConfig: DirectEditorProps = {
         state,

@@ -199,6 +199,19 @@ describe("Tabs edge cases", () => {
     const indicator = activeTab.querySelector('[aria-hidden="true"]');
     expect(indicator).toBeInTheDocument();
   });
+
+  it.each([[undefined, false], [true, true]])("underline list with styleTabs %s: the active tab has the underline is %s", (styleTabs, hasUnderline) => {
+    render(
+      <Tabs defaultTab="t1">
+        <TabsList variant="underline" styleTabs={styleTabs}>
+          <TabsTrigger value="t1">Tab 1</TabsTrigger>
+          <TabsTrigger value="t2">Tab 2</TabsTrigger>
+        </TabsList>
+      </Tabs>
+    );
+    const underlined = screen.getAllByRole("tab").map((tab) => tab.querySelector('[aria-hidden="true"]') !== null);
+    expect(underlined).toEqual([hasUnderline, false]);
+  });
 });
 
 describe("TabsTrigger", () => {

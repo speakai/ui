@@ -760,6 +760,9 @@ Group of radio buttons with keyboard navigation. Supports default (flat list) an
 | `variant` | `"default" \| "card"` | `"default"` | No |
 | `name` | `string` | — | No |
 | `disabled` | `boolean` | `false` | No |
+| `submitOnEnter` | `boolean` | `false` | No |
+
+`submitOnEnter` makes Enter on an option submit the form around the group, as it does for native radio buttons.
 
 **`RadioOption` interface:**
 ```ts
@@ -1128,7 +1131,7 @@ Tabbed navigation with keyboard arrow support.
 
 ```tsx
 <Tabs defaultTab="overview" onTabChange={setTab}>
-  <TabsList variant="underline">
+  <TabsList variant="underline" styleTabs>
     <TabsTrigger value="overview">Overview</TabsTrigger>
     <TabsTrigger value="settings" icon={<SettingsIcon />}>Settings</TabsTrigger>
     <TabsTrigger value="logs" badge={<Badge variant="info">12</Badge>}>Logs</TabsTrigger>
@@ -1152,7 +1155,10 @@ Tabbed navigation with keyboard arrow support.
 | Prop | Type | Default | Required |
 |------|------|---------|----------|
 | `variant` | `"default" \| "underline" \| "pills"` | `"default"` | No |
+| `styleTabs` | `boolean` | `false` | No |
 | `children` | `ReactNode` | — | No |
+
+`styleTabs` gives the tabs the list's `variant` too. Without it an `underline` or `pills` list holds tabs in the default box style, so the active tab has no underline.
 
 **`TabsTrigger` props:**
 
@@ -2215,11 +2221,19 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 | `editCommandOptions.joinWithCapsLock` | `boolean` | `false` | Ctrl/Cmd+J also joins while caps lock is on |
 | `timesMoveWholeParagraph` | `boolean` | `false` | A new paragraph time moves every sentence and word in proportion, and leaving a time field unchanged changes nothing. Without it the first sentence takes the whole time |
 | `shiftTabLeavesTimeFields` | `boolean` | `false` | Shift+Tab in a start time field goes back to the control before it. Without it the keyboard cannot leave the two time fields backwards |
+| `storeTimesOnBlur` | `boolean` | `false` | Stores a typed paragraph time as soon as the focus leaves both time fields. Without it that happens 100 ms later, and the time is lost when the paragraph is drawn again in between |
 | `seekOnTextClick` | `boolean` | `true` | Set `false` so a click on the text only places the cursor. A play button then shows in the paragraph header while editing |
 
 The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.
 
-A time field stores its time 100 ms after it loses focus. Call `applyPendingTimes(view)` before you read the document to save it, or a quick click on Save stores the old time. It returns `false` when a field holds a time that cannot be stored.
+Two classes beside `transcript-container` change the look, and are off until you add them:
+
+| Class | What it does |
+|------|---------|
+| `transcript-container--clear-times` | Gives the time fields a full-strength focus ring (at least 3:1) and the refused-time message the danger text color (at least 4.5:1), in both themes |
+| `transcript-container--no-active-bar` | Leaves out the 2 px bar at the start of the sentence being played, which looks like a second text cursor. The tint and the marked word stay |
+
+A time field stores its time 100 ms after it loses focus, unless `storeTimesOnBlur` is on. Call `applyPendingTimes(view)` before you read the document to save it, or a quick click on Save stores the old time. It returns `false` when a field holds a time that cannot be stored.
 
 `extractSegmentsFromDoc(doc, options)` has three options, all off by default:
 

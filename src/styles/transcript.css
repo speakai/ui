@@ -337,6 +337,11 @@
   box-shadow: inset 2px 0 0 var(--color-primary);
 }
 
+/* Opt-in: without the bar, which looks like a second text cursor while editing */
+.transcript-container--no-active-bar .transcript-block--active {
+  box-shadow: none;
+}
+
 /* Sentence text */
 .transcript-text {
   /* Standard text rendering */
@@ -479,6 +484,24 @@
   white-space: normal;
   max-width: 240px;
   pointer-events: none;
+}
+
+/* Opt-in: a focus ring of at least 3:1 and an error of at least 4.5:1, in both themes */
+.transcript-container--clear-times .time-input:focus {
+  box-shadow: 0 0 0 2px var(--color-ring);
+}
+
+.transcript-container--clear-times .time-input.time-input-error {
+  border-color: var(--color-danger-text);
+}
+
+.transcript-container--clear-times .time-input.time-input-error:focus {
+  box-shadow: 0 0 0 2px var(--color-danger-text);
+}
+
+.transcript-container--clear-times .time-editor-error {
+  color: var(--color-danger-text);
+  border-color: var(--color-danger-text);
 }
 
 .transcript-delete-btn {

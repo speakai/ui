@@ -16,6 +16,8 @@ export interface ParagraphHeaderOptions {
   timesMoveWholeParagraph?: boolean;
   /** Shift+Tab in the start field goes back to the control before it. Without this it goes to the end field, so the keyboard cannot leave the two fields backwards. Default false. */
   shiftTabLeavesTimeFields?: boolean;
+  /** Store a typed time as soon as the focus leaves both fields. Without this it waits 100 ms, and the time is lost when the paragraph is drawn again in that time. Default false. */
+  storeTimesOnBlur?: boolean;
 }
 
 export interface ParagraphHeaderCallbacks {
@@ -416,7 +418,13 @@ export class ParagraphHeaderNodeView implements NodeView {
 
     // Save on blur — 100ms debounce so tabbing start→end doesn't trigger save.
     // Skip when saveInProgress is set (Enter already saved).
-    const saveOnBlur = () => {
+    const saveOnBlur = (event: FocusEvent) => {
+      if (this.options.storeTimesOnBlur) {
+        // The field stays the active element when only the window loses focus.
+        const isStillEditing = [event.relatedTarget, document.activeElement].some((el) => el === startInput || el === endInput);
+        if (!isStillEditing && !this.saveInProgress) this.applyTimes();
+        return;
+      }
       const { appliedCount } = this;
       setTimeout(() => {
         if (

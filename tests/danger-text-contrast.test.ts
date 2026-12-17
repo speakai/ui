@@ -40,10 +40,46 @@ function luminance(rgb: [number, number, number]) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-function contrast(a: string, b: string) {
-  const [hi, lo] = [luminance(toRgb(a)), luminance(toRgb(b))].sort((x, y) => y - x);
+function ratio(a: [number, number, number], b: [number, number, number]) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
+
+const contrast = (a: string, b: string) => ratio(toRgb(a), toRgb(b));
+
+describe("transcript-container--clear-times", () => {
+  const transcriptCss = readFileSync(resolve(dirname(CSS_FILE), "transcript.css"), "utf-8");
+
+  /** Contrast of the focus ring and the refused-time message against the page, as the browser computes them. */
+  function timeFieldContrast(block: ":root" | ".dark", containerClass: string) {
+    const t = { ...tokens(":root"), ...tokens(block) };
+    const style = document.createElement("style");
+    style.textContent = `:root { ${Object.entries(t).map(([name, value]) => `${name}: ${value};`).join(" ")} } ${transcriptCss}`;
+    document.head.replaceChildren(style);
+    document.body.innerHTML = `<div class="transcript-container ${containerClass}"><input class="time-input"><div class="time-editor-error"></div></div>`;
+    const input = document.querySelector("input")!;
+    input.focus();
+    const page = toRgb(t["--color-background"]);
+    const onPage = (value: string) => {
+      const [r, g, b, alpha = 1] = value.match(/[\d.]+/g)!.map(Number);
+      const scale = value.startsWith("color(") ? 255 : 1;
+      return [r, g, b].map((c, i) => c * scale * alpha + page[i] * (1 - alpha)) as [number, number, number];
+    };
+    const ring = onPage(getComputedStyle(input).boxShadow.split(") ")[0]);
+    const error = onPage(getComputedStyle(document.querySelector(".time-editor-error")!).color);
+    return { ring: ratio(ring, page), error: ratio(error, page) };
+  }
+
+  it.each([
+    [":root", "transcript-container--clear-times", true],
+    [".dark", "transcript-container--clear-times", true],
+    [":root", "", false],
+    [".dark", "", false],
+  ] as const)("%s with class '%s': ring at least 3:1 and message at least 4.5:1 is %s", (block, containerClass, isClear) => {
+    const { ring, error } = timeFieldContrast(block, containerClass);
+    expect([ring >= 3, error >= 4.5]).toEqual([isClear, isClear]);
+  });
+});
 
 describe("--color-danger-text contrast", () => {
   const cases = ([":root", ".dark"] as const).flatMap((block) => {
