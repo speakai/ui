@@ -433,6 +433,30 @@ describe("ParagraphHeaderNodeView", () => {
     expect([view.state.doc.child(0).attrs.start, view.state.doc.child(0).attrs.end].join() === "1,9").toBe(atOnce);
   });
 
+  it("storeTimesOnBlur stores nothing when the browser fires blur because the paragraph is removed", () => {
+    mount = document.createElement("div");
+    document.body.appendChild(mount);
+    const [first, second] = [buildTestDoc().child(0), buildTestDoc(30, 40).child(0)];
+    view = new EditorView(mount, {
+      state: EditorState.create({ doc: transcriptSchema.node("doc", null, [first, second]) }),
+      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true, { storeTimesOnBlur: true }),
+    });
+    const start = mount.querySelectorAll<HTMLInputElement>(".time-input")[2];
+    start.value = "00:31";
+    const onError = vi.fn((event: ErrorEvent) => event.preventDefault());
+    window.addEventListener("error", onError);
+    // jsdom fires no blur for a removed field, so fire it where Chromium does: while ProseMirror removes the paragraph.
+    const blurOnRemove = vi.spyOn(view.dom, "removeChild").mockImplementationOnce((child) => {
+      start.dispatchEvent(new FocusEvent("blur"));
+      return Element.prototype.removeChild.call(view.dom, child) as typeof child;
+    });
+    view.dispatch(view.state.tr.delete(first.nodeSize, first.nodeSize + second.nodeSize));
+    window.removeEventListener("error", onError);
+    expect(blurOnRemove).toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(view.state.doc.childCount).toBe(1);
+  });
+
   describe("timestamp save — invalid input", () => {
     it("shows .time-editor-error and does NOT dispatch when start > end", () => {
       ({ view, mount } = mountEditor(true));

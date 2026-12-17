@@ -422,7 +422,9 @@ export class ParagraphHeaderNodeView implements NodeView {
       if (this.options.storeTimesOnBlur) {
         // The field stays the active element when only the window loses focus.
         const isStillEditing = [event.relatedTarget, document.activeElement].some((el) => el === startInput || el === endInput);
-        if (!isStillEditing && !this.saveInProgress) this.applyTimes();
+        // Browsers also fire blur while ProseMirror is removing this paragraph, when nothing can be stored.
+        const isInDocument = editableHeaders.get(this.view)?.has(this);
+        if (isInDocument && !isStillEditing && !this.saveInProgress) this.applyTimes();
         return;
       }
       const { appliedCount } = this;
