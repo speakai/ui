@@ -21,6 +21,11 @@
       "import": "./dist/transcript.mjs",
       "require": "./dist/transcript.js"
     },
+    "./transcript-utils": {
+      "types": "./dist/transcript-utils.d.ts",
+      "import": "./dist/transcript-utils.mjs",
+      "require": "./dist/transcript-utils.js"
+    },
     "./accordion": {
       "types": "./dist/entries/accordion.d.ts",
       "import": "./dist/entries/accordion.mjs",
@@ -281,7 +286,8 @@
       "import": "./dist/entries/dashboard-widgets.mjs",
       "require": "./dist/entries/dashboard-widgets.js"
     },
-    "./styles.css": "./dist/styles.css"
+    "./styles.css": "./dist/styles.css",
+    "./transcript.css": "./dist/transcript.css"
   },
   "typesVersions": {
     "*": {
@@ -290,6 +296,9 @@
       ],
       "transcript": [
         "dist/transcript.d.ts"
+      ],
+      "transcript-utils": [
+        "dist/transcript-utils.d.ts"
       ],
       "accordion": [
         "dist/entries/accordion.d.ts"

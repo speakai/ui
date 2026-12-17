@@ -91,6 +91,8 @@ const transcriptBlockSpec: NodeSpec = {
     entities: { default: [] },
     // Segment sentiment ({ compound, neg, neu, pos }); carried so saving an edit does not erase it.
     score: { default: null },
+    // Reviewer remark on the sentence; null when the source segment had none. Saved only on request.
+    feedback: { default: null },
   },
   toDOM(node): DOMOutputSpec {
     const speakerName =

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import type { ReactElement } from "react";
-import { render, cleanup, screen } from "@testing-library/react";
+import { render, cleanup, fireEvent, screen } from "@testing-library/react";
 import { axe, toHaveNoViolations } from "jest-axe";
 import { Button } from "../src/components/Button";
 import { Card } from "../src/components/Card";
@@ -24,6 +24,8 @@ import { ToastContainer } from "../src/components/Toast";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TablePagination } from "../src/components/Table";
 import { MoreButton } from "../src/components/DropdownMenu";
 import { OTPInput } from "../src/components/OTPInput";
+import { Popover } from "../src/components/Popover";
+import { Tooltip } from "../src/components/Tooltip";
 
 expect.extend(toHaveNoViolations);
 
@@ -97,6 +99,8 @@ const IN_PLACE: Array<[string, ReactElement]> = [
     />,
   ],
   ["MoreButton", <MoreButton />],
+  ["Popover (closed)", <Popover trigger={<Button>Save version</Button>}>Content</Popover>],
+  ["Popover (open)", <Popover open trigger={<Button>Save version</Button>}>Content</Popover>],
 ];
 
 const PORTALED: Array<[string, ReactElement]> = [
@@ -118,6 +122,25 @@ const PORTALED: Array<[string, ReactElement]> = [
     <ConfirmDialog open onClose={noop} onConfirm={noop} title="Delete?" description="This cannot be undone." aria-label="Confirm deletion" />,
   ],
 ];
+
+describe("Popover", () => {
+  it("tells the trigger's button whether the panel is open, and names the panel after it", () => {
+    render(<Popover trigger={<Tooltip content="Keeps a copy"><Button>Save version</Button></Tooltip>}>Content</Popover>);
+    const button = screen.getByRole("button", { name: "Save version", expanded: false });
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("dialog", { name: "Save version" }).textContent).toBe("Content");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("leaves what the trigger says about itself", () => {
+    render(<Popover open trigger={<button aria-haspopup="listbox" aria-expanded={false}>Pick</button>}>Content</Popover>);
+    const button = screen.getByRole("button", { name: "Pick" });
+    expect(button.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+  });
+});
 
 describe.each(["light", "dark"] as const)("accessibility in %s mode", (theme) => {
   it.each(IN_PLACE)("%s has no axe violations", async (_name, ui) => {

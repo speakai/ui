@@ -167,7 +167,8 @@ The barrel import (`from "@speakai/ui"`) still works for backward compatibility.
 | `@speakai/ui/time-picker` | TimePicker |
 | `@speakai/ui/toast` | ToastContainer, ToastProvider, useToast |
 | `@speakai/ui/tooltip` | Tooltip |
-| `@speakai/ui/transcript` | TranscriptView, transcriptSchema, ProseMirror transcript plugins (highlight, find-replace, clip selection, context menu, labels); needs the `prosemirror-*` peers |
+| `@speakai/ui/transcript` | transcriptSchema, the transcript editor (`useTranscriptProseMirror`, `buildDocFromSegments`, paragraph headers) and its ProseMirror plugins (highlight, find-replace, clip selection, context menu, labels, confidence, comments); needs every `prosemirror-*` peer and `@speakai/ui/transcript.css` |
+| `@speakai/ui/transcript-utils` | Transcript helpers with no ProseMirror dependency: speaker names and colors, confidence levels, paragraph grouping, time formatting, copy as text or HTML |
 
 </details>
 
@@ -378,7 +379,8 @@ import { SentimentComparisonBarChart } from "@speakai/ui/sentiment-comparison-ba
 import { DashboardWidgetView } from "@speakai/ui/dashboard-widgets";
 
 // Transcript editing (ProseMirror; needs the prosemirror-* peers)
-import { transcriptSchema, createHighlightPlugin } from "@speakai/ui/transcript";
+import { useTranscriptProseMirror, extractSegmentsFromDoc } from "@speakai/ui/transcript";
+import { speakerDisplayName } from "@speakai/ui/transcript-utils";
 ```
 
 <details>
@@ -758,6 +760,9 @@ Group of radio buttons with keyboard navigation. Supports default (flat list) an
 | `variant` | `"default" \| "card"` | `"default"` | No |
 | `name` | `string` | — | No |
 | `disabled` | `boolean` | `false` | No |
+| `submitOnEnter` | `boolean` | `false` | No |
+
+`submitOnEnter` makes Enter on an option submit the form around the group, as it does for native radio buttons.
 
 **`RadioOption` interface:**
 ```ts
@@ -1126,7 +1131,7 @@ Tabbed navigation with keyboard arrow support.
 
 ```tsx
 <Tabs defaultTab="overview" onTabChange={setTab}>
-  <TabsList variant="underline">
+  <TabsList variant="underline" styleTabs>
     <TabsTrigger value="overview">Overview</TabsTrigger>
     <TabsTrigger value="settings" icon={<SettingsIcon />}>Settings</TabsTrigger>
     <TabsTrigger value="logs" badge={<Badge variant="info">12</Badge>}>Logs</TabsTrigger>
@@ -1150,7 +1155,10 @@ Tabbed navigation with keyboard arrow support.
 | Prop | Type | Default | Required |
 |------|------|---------|----------|
 | `variant` | `"default" \| "underline" \| "pills"` | `"default"` | No |
+| `styleTabs` | `boolean` | `false` | No |
 | `children` | `ReactNode` | — | No |
+
+`styleTabs` gives the tabs the list's `variant` too. Without it an `underline` or `pills` list holds tabs in the default box style, so the active tab has no underline.
 
 **`TabsTrigger` props:**
 
@@ -2161,7 +2169,81 @@ Read-only transcript with speaker labels, timestamps and a highlight on the word
 | `highlightCurrent` | `boolean` | `true` | No |
 | `className` | `string` | — | No |
 
-For an editable transcript, `@speakai/ui/transcript` exports the ProseMirror schema (`transcriptSchema`) and plugins (highlight, find and replace, speaker filter, context menu, media keymap, edit commands, clip selection). It needs the `prosemirror-*` peer dependencies.
+### Transcript editor
+
+`@speakai/ui/transcript` exports an editable transcript: the `useTranscriptProseMirror` hook, the document builder (`buildDocFromSegments`, and `extractSegmentsFromDoc` to save), the ProseMirror schema and each plugin on its own. It needs all six `prosemirror-*` peer dependencies and its stylesheet:
+
+```css
+@import "@speakai/ui/styles.css";
+@import "@speakai/ui/transcript.css";
+```
+
+Speaker colors read `--speaker-lightness`, `--speaker-lightness-light` and `--speaker-chroma`. Set them from `SPEAKER_PALETTE` in `@speakai/shared`.
+
+```tsx
+import { useRef } from "react";
+import { extractSegmentsFromDoc, useTranscriptProseMirror } from "@speakai/ui/transcript";
+
+function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipForward, onSave }) {
+  const editorRef = useRef<HTMLDivElement>(null);
+  const { viewRef, isDirty, editorError } = useTranscriptProseMirror({
+    segments,
+    currentTime,
+    onSeek, // keep this and `segments` stable between renders: a new identity rebuilds the editor
+    editable: true,
+    editorRef,
+    onSkipBack,
+    onSkipForward,
+  });
+
+  if (editorError) return <p role="alert">{editorError}</p>;
+  return (
+    <>
+      <div ref={editorRef} className="transcript-container transcript-container--editing" />
+      <button disabled={!isDirty} onClick={() => viewRef.current && onSave(extractSegmentsFromDoc(viewRef.current.state.doc))}>
+        Save
+      </button>
+    </>
+  );
+}
+```
+
+| Option | Type | Default | What it does |
+|------|------|---------|----------|
+| `confidenceBands` | `{ low: boolean; veryLow: boolean }` | both `false` | Marks sentences the transcription was unsure of, while reading or editing |
+| `mediaKeymapOptions.jumpSeconds` | `number` | `5` | Length passed to `onSkipBack(seconds)` and `onSkipForward(seconds)` |
+| `mediaKeymapOptions.altArrowKeys` | `boolean` | `false` | Alt+Left/Right jump, Alt+Down/Up change speed |
+| `mediaKeymapOptions.jumpBackOnModJ` | `boolean` | `true` | Set `false` so Ctrl/Cmd+J only joins paragraphs |
+| `savedParagraphs` | `{ sentences: { id: number }[] }[]` | none | Rebuilds these paragraphs instead of grouping by speaker, pause and length. Keep its identity stable. `buildDocFromSegments(segments, { paragraphs })` takes the same list |
+| `editCommandOptions.joinKeepsSpeaker` | `boolean` | `false` | A paragraph joined to another speaker's takes that speaker, on its sentences and words too |
+| `editCommandOptions.joinAddsSpace` | `boolean` | `false` | Backspace puts a space between the two joined sentences |
+| `editCommandOptions.joinWithinParagraph` | `boolean` | `false` | Backspace before a later sentence of a paragraph joins the sentence before it. Without it the paragraph above is joined and the sentences between are removed |
+| `editCommandOptions.joinWithCapsLock` | `boolean` | `false` | Ctrl/Cmd+J also joins while caps lock is on |
+| `timesMoveWholeParagraph` | `boolean` | `false` | A new paragraph time moves every sentence and word in proportion, and leaving a time field unchanged changes nothing. Without it the first sentence takes the whole time |
+| `shiftTabLeavesTimeFields` | `boolean` | `false` | Shift+Tab in a start time field goes back to the control before it. Without it the keyboard cannot leave the two time fields backwards |
+| `storeTimesOnBlur` | `boolean` | `false` | Stores a typed paragraph time as soon as the focus leaves both time fields. Without it that happens 100 ms later, and the time is lost when the paragraph is drawn again in between |
+| `seekOnTextClick` | `boolean` | `true` | Set `false` so a click on the text only places the cursor. A play button then shows in the paragraph header while editing |
+
+The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.
+
+Two classes beside `transcript-container` change the look, and are off until you add them:
+
+| Class | What it does |
+|------|---------|
+| `transcript-container--clear-times` | Gives the time fields a full-strength focus ring (at least 3:1) and the refused-time message the danger text color (at least 4.5:1), in both themes |
+| `transcript-container--no-active-bar` | Leaves out the 2 px bar at the start of the sentence being played, which looks like a second text cursor. The tint and the marked word stay |
+
+A time field stores its time 100 ms after it loses focus, unless `storeTimesOnBlur` is on. Call `applyPendingTimes(view)` before you read the document to save it, or a quick click on Save stores the old time. It returns `false` when a field holds a time that cannot be stored.
+
+`extractSegmentsFromDoc(doc, options)` has three options, all off by default:
+
+| Option | What it does |
+|------|---------|
+| `includeFeedback` | Also returns each sentence's `feedback` remark |
+| `keepEmptySpeaker` | Returns an unnamed speaker as `""` instead of `"0"` |
+| `keepEmptyParagraphs` | Returns a paragraph whose text was all removed as one empty sentence instead of leaving it out |
+
+Pages that show a transcript without the editor can import the plain helpers from `@speakai/ui/transcript-utils`, which does not load ProseMirror.
 
 ---
 
