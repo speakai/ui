@@ -120,11 +120,12 @@ describe("a blank replacement", () => {
   });
 });
 
-it("replace all keeps the text after overlapping matches", () => {
+it("replace all keeps the text after overlapping matches, and says how many it replaced", () => {
   const view = open("hahaha ok then", "next");
   setSearchQuery(view, "haha");
-  replaceAllMatches(view, "x");
+  expect(replaceAllMatches(view, "x")).toBe(1);
   expect(texts(view)).toEqual(["xha ok then", "next"]);
+  expect(replaceAllMatches(view, "x")).toBe(0);
 });
 
 describe("whole word", () => {

@@ -321,9 +321,10 @@ export function replaceCurrentMatch(view: EditorView, replacement: string) {
   view.dispatch(replaceMatch(view, view.state.tr, match, replacement));
 }
 
-export function replaceAllMatches(view: EditorView, replacement: string) {
+/** @returns How many matches were replaced, which is fewer than `getMatchCount` when matches overlap. */
+export function replaceAllMatches(view: EditorView, replacement: string): number {
   const state = findReplacePluginKey.getState(view.state) as FindReplacePluginState | undefined;
-  if (!state || state.matches.length === 0) return;
+  if (!state || state.matches.length === 0) return 0;
 
   // Matches can overlap ("haha" in "hahaha"); replacing both would eat the text after them
   const separate: typeof state.matches = [];
@@ -336,6 +337,7 @@ export function replaceAllMatches(view: EditorView, replacement: string) {
   for (const match of separate.reverse()) replaceMatch(view, tr, match, replacement);
 
   view.dispatch(tr);
+  return separate.length;
 }
 
 export function getMatchCount(view: EditorView): {
