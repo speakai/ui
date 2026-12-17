@@ -88,7 +88,7 @@ export type { ExtractSegmentsOptions, TranscriptSegmentWithFeedback } from "./tr
 export { buildDocFromSegments } from "./transcript/editor/build-doc";
 export type { BuildDocOptions } from "./transcript/editor/build-doc";
 
-export { createTranscriptNodeViews, ParagraphHeaderNodeView } from "./transcript/editor/paragraph-header-view";
+export { applyPendingTimes, createTranscriptNodeViews, ParagraphHeaderNodeView } from "./transcript/editor/paragraph-header-view";
 export type { ParagraphHeaderCallbacks, ParagraphHeaderOptions } from "./transcript/editor/paragraph-header-view";
 
 export {

@@ -14,7 +14,7 @@ import { EditorView } from "prosemirror-view";
 import { EditorState } from "prosemirror-state";
 import { history, undo } from "prosemirror-history";
 import { buildDocFromSegments, extractSegmentsFromDoc, transcriptSchema } from "../../src/transcript";
-import { createTranscriptNodeViews, ParagraphHeaderNodeView } from "../../src/transcript/editor/paragraph-header-view";
+import { applyPendingTimes, createTranscriptNodeViews, ParagraphHeaderNodeView } from "../../src/transcript/editor/paragraph-header-view";
 
 function buildTestDoc(
   startInSec = 10,
@@ -355,6 +355,64 @@ describe("ParagraphHeaderNodeView", () => {
       undo(view.state, view.dispatch);
       expect(view.state.doc.eq(retimed)).toBe(true);
     });
+  });
+
+  describe("applyPendingTimes", () => {
+    const typeEnd = (value: string) => {
+      ({ view, mount } = mountEditor(true));
+      const end = mount.querySelectorAll<HTMLInputElement>(".time-input")[1];
+      end.focus();
+      end.value = value;
+      return end;
+    };
+    const endTime = () => view.state.doc.firstChild!.attrs.end;
+
+    it("stores a typed time at once, in the field or just after leaving it, and the waiting save does not repeat it", () => {
+      vi.useFakeTimers();
+      const end = typeEnd("00:30");
+      end.blur();
+      expect(endTime()).toBe(20);
+      const dispatch = vi.spyOn(view, "dispatch");
+      expect(applyPendingTimes(view)).toBe(true);
+      expect(endTime()).toBe(30);
+      vi.advanceTimersByTime(150);
+      vi.useRealTimers();
+      expect(applyPendingTimes(view)).toBe(true);
+      expect(dispatch).toHaveBeenCalledTimes(1);
+
+      end.focus();
+      end.value = "00:40";
+      applyPendingTimes(view);
+      expect([endTime(), end.value]).toEqual([40, "00:00:40.000"]);
+    });
+
+    it("says no and stores nothing when the time is not valid", () => {
+      typeEnd("soon");
+      expect(applyPendingTimes(view)).toBe(false);
+      expect(endTime()).toBe(20);
+      expect(mount.querySelector<HTMLElement>(".time-editor-error")!.style.display).not.toBe("none");
+    });
+
+    it("changes nothing when no time was typed", () => {
+      ({ view, mount } = mountEditor(true));
+      const before = view.state.doc;
+      expect(applyPendingTimes(view)).toBe(true);
+      expect(view.state.doc).toBe(before);
+    });
+  });
+
+  it.each([[undefined, true], [true, false]])("Shift+Tab in the start field, shiftTabLeavesTimeFields %s: goes to the end field is %s", (shiftTabLeavesTimeFields, goesToEnd) => {
+    mount = document.createElement("div");
+    document.body.appendChild(mount);
+    view = new EditorView(mount, {
+      state: EditorState.create({ doc: buildTestDoc() }),
+      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true, { shiftTabLeavesTimeFields }),
+    });
+    const [start, end] = mount.querySelectorAll<HTMLInputElement>(".time-input");
+    start.focus();
+    const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true });
+    start.dispatchEvent(event);
+    expect([event.defaultPrevented, document.activeElement === end]).toEqual([goesToEnd, goesToEnd]);
   });
 
   describe("timestamp save — invalid input", () => {

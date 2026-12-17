@@ -14,6 +14,8 @@ export interface ParagraphHeaderOptions {
   playButtonWhileEditing?: boolean;
   /** A new time moves every sentence in proportion, and an unchanged field changes nothing. Without this the first sentence takes the whole time. Default false. */
   timesMoveWholeParagraph?: boolean;
+  /** Shift+Tab in the start field goes back to the control before it. Without this it goes to the end field, so the keyboard cannot leave the two fields backwards. Default false. */
+  shiftTabLeavesTimeFields?: boolean;
 }
 
 export interface ParagraphHeaderCallbacks {
@@ -105,6 +107,17 @@ const TRASH_SVG = [
   "</svg>",
 ].join("");
 
+const editableHeaders = new WeakMap<EditorView, Set<ParagraphHeaderNodeView>>();
+
+/**
+ * Store times that are typed but not stored yet. A field stores its time 100 ms after it loses focus, so call this
+ * before reading the document to save it.
+ * @returns False when a field holds a time that cannot be stored; that field shows the error.
+ */
+export function applyPendingTimes(view: EditorView): boolean {
+  return [...(editableHeaders.get(view) ?? [])].map((header) => header.applyTimes()).every(Boolean);
+}
+
 export class ParagraphHeaderNodeView implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
@@ -130,6 +143,8 @@ export class ParagraphHeaderNodeView implements NodeView {
    * save for the same Enter keystroke — one save, one undo step, per Enter.
    */
   private saveInProgress = false;
+  /** Raised by `applyTimes`, so a blur save that was already waiting does not store the same time again. */
+  private appliedCount = 0;
   /** Timer id for reverting the copy button's success/failure icon. */
   private copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
   /** Visually-hidden role="status" element announcing copy success/failure. */
@@ -169,6 +184,10 @@ export class ParagraphHeaderNodeView implements NodeView {
     this.view = view;
     this.getPos = getPos;
     this.isEditing = isEditing;
+    if (isEditing) {
+      const headers = editableHeaders.get(view) ?? new Set();
+      editableHeaders.set(view, headers.add(this));
+    }
 
     // Outer paragraph wrapper — mirrors schema.ts toDOM output so existing CSS
     // (border-left color by --speaker-hue, filter hiding, etc.) works.
@@ -374,6 +393,7 @@ export class ParagraphHeaderNodeView implements NodeView {
     endInput.addEventListener("focus", onFocus);
 
     startInput.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key === "Tab" && e.shiftKey && this.options.shiftTabLeavesTimeFields) return;
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
         endInput.focus();
@@ -397,9 +417,11 @@ export class ParagraphHeaderNodeView implements NodeView {
     // Save on blur — 100ms debounce so tabbing start→end doesn't trigger save.
     // Skip when saveInProgress is set (Enter already saved).
     const saveOnBlur = () => {
+      const { appliedCount } = this;
       setTimeout(() => {
         if (
           !this.saveInProgress &&
+          appliedCount === this.appliedCount &&
           document.activeElement !== startInput &&
           document.activeElement !== endInput
         ) {
@@ -427,12 +449,24 @@ export class ParagraphHeaderNodeView implements NodeView {
     speakerSection.appendChild(deleteBtn);
   }
 
+  /** Store the typed times now; does nothing when the fields show the stored ones. False when they cannot be stored. */
+  applyTimes(): boolean {
+    const shown = () => [this.node.attrs.start, this.node.attrs.end].map((time) => formatTimecode(Number(time) || 0));
+    const [start, end] = shown();
+    if (this.startInput.value === start && this.endInput.value === end) return true;
+    this.appliedCount++;
+    if (!this.saveTimestamp(this.startInput.value, this.endInput.value)) return false;
+    [this.startInput.value, this.endInput.value] = shown();
+    return true;
+  }
+
   /**
    * Save the edited timestamp. Called on blur (debounced) and on Enter in the
    * end-time input. Proportionally re-times child sentences and word marks in
    * the same transaction so playback positions stay coherent.
+   * Returns false when the time could not be stored.
    */
-  private saveTimestamp(startTimeStr: string, endTimeStr: string): void {
+  private saveTimestamp(startTimeStr: string, endTimeStr: string): boolean {
     // Explicit format guard (call-site only — parseTimeToSeconds has other callers
     // that rely on its `|| 0` fallback for bare numbers and must not be changed).
     // Accepts: H:MM:SS(.mmm), H:MM:SS, MM:SS, or a plain non-negative number.
@@ -443,7 +477,7 @@ export class ParagraphHeaderNodeView implements NodeView {
       !TIME_FORMAT_RE.test(endTimeStr.trim())
     ) {
       this.showError("Invalid time format. Use HH:MM:SS or MM:SS");
-      return;
+      return false;
     }
 
     const startInSec = parseTimeToSeconds(startTimeStr);
@@ -452,12 +486,12 @@ export class ParagraphHeaderNodeView implements NodeView {
     // parseTimeToSeconds can return NaN for malformed strings; validateTimestampPair does not accept NaN
     if (isNaN(startInSec) || isNaN(endInSec)) {
       this.showError("Invalid time format. Use HH:MM:SS or HH:MM:SS.mmm");
-      return;
+      return false;
     }
 
     if (!validateTimestampPair(startInSec, endInSec)) {
       this.showError("Start time must be before end time");
-      return;
+      return false;
     }
 
     this.hideError();
@@ -477,7 +511,7 @@ export class ParagraphHeaderNodeView implements NodeView {
         containerPos = undefined;
       }
     }
-    if (typeof containerPos !== "number" || containerPos < 0) return;
+    if (typeof containerPos !== "number" || containerPos < 0) return false;
 
     const blockPos = containerPos + 1;
     const blockNode = this.view.state.doc.nodeAt(blockPos);
@@ -489,7 +523,7 @@ export class ParagraphHeaderNodeView implements NodeView {
         "[saveTimestamp] invariant violated: no transcript_block at pos",
         blockPos,
       );
-      return;
+      return false;
     }
 
     const tr = this.view.state.tr;
@@ -500,7 +534,7 @@ export class ParagraphHeaderNodeView implements NodeView {
         formatTimecode(Number(old) || 0) === formatTimecode(typed) ? Number(old) || 0 : typed;
       const newStart = keepExact(start, startInSec);
       const newEnd = keepExact(end, endInSec);
-      if (newStart === (Number(start) || 0) && newEnd === (Number(end) || 0)) return;
+      if (newStart === (Number(start) || 0) && newEnd === (Number(end) || 0)) return true;
       this.retimeParagraph(tr, containerPos, newStart, newEnd);
     } else {
       // Undo groups edits by the first and last step, so the paragraph goes between its block and the sentences
@@ -514,6 +548,7 @@ export class ParagraphHeaderNodeView implements NodeView {
     }
 
     this.view.dispatch(tr);
+    return true;
   }
 
   /** Stretch every block from the paragraph's old time onto its new one. */
@@ -829,6 +864,7 @@ export class ParagraphHeaderNodeView implements NodeView {
 
   destroy(): void {
     if (this.copyFeedbackTimer) clearTimeout(this.copyFeedbackTimer);
+    editableHeaders.get(this.view)?.delete(this);
   }
 
   /** Keep header DOM out of PM's mutation handling. */
