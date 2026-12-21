@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.42.0 (2026-12-21)
+
+- feat(dashboards): per-dashboard decimals and full-width text before link columns (#116)
+
 ## v0.41.0 (2026-12-16)
 
 - Merge pull request #113 from speakai/feat/claude-signin;test(sso-button): keep only the Claude label test fix(sso-button): style the Claude button like the other providers;fix(sso-button): scale the Claude button to 42px like the other providers refactor(sso-button): switch Claude colors through :root and .dark tokens;feat(sso-button): add Claude provider
