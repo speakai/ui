@@ -11,7 +11,8 @@ import type { ChartInsight } from "../charts/chart-types";
 import { WidgetError, WidgetEmpty } from "./widget-states";
 import { TagsIcon } from "./icons";
 import type { WidgetCommonLabels } from "./types";
-import { formatCount, formatDurationHuman } from "./format";
+import { formatCount, formatDurationHuman, formatPercentShare, roundHalfUp } from "./format";
+import { useDashboardDecimals } from "./number-format-context";
 
 export interface FieldDistributionLabels extends WidgetCommonLabels {
   /** Chart accessible/figcaption title. */
@@ -46,11 +47,13 @@ function FieldDistributionTable({
   prev,
   valueFormatter,
   measureLabel,
+  decimals,
 }: {
   rows: ChartInsight[];
   prev: ChartInsight[];
   valueFormatter: (v: number) => string;
   measureLabel?: string;
+  decimals?: number;
 }) {
   const total = rows.reduce((sum, d) => sum + d.nTimes, 0);
   const prevByText = new Map(prev.map((d) => [d.text, d.nTimes]));
@@ -68,7 +71,7 @@ function FieldDistributionTable({
         </thead>
         <tbody>
           {rows.map((d) => {
-            const pct = total > 0 ? Math.round((d.nTimes / total) * 100) : 0;
+            const pct = total > 0 ? (d.nTimes / total) * 100 : 0;
             const prevN = prevByText.get(d.text);
             const delta = prevN != null ? d.nTimes - prevN : null;
             const deltaPct =
@@ -81,7 +84,9 @@ function FieldDistributionTable({
                 <td className="py-2 px-3 text-right font-medium tabular-nums text-foreground">
                   {valueFormatter(d.nTimes)}
                 </td>
-                <td className="py-2 px-3 text-right tabular-nums text-muted-foreground">{pct}%</td>
+                <td className="py-2 px-3 text-right tabular-nums text-muted-foreground">
+                  {formatPercentShare(pct, decimals)}
+                </td>
                 {hasPrev && (
                   <td className="py-2 pl-3 text-right tabular-nums text-muted-foreground">
                     {delta == null
@@ -119,6 +124,7 @@ export function FieldDistributionWidget({
   onRetry,
   config,
 }: FieldDistributionWidgetProps) {
+  const decimals = useDashboardDecimals();
   if (isLoading) {
     return <div className="h-80 w-full animate-pulse rounded-xl bg-muted" aria-hidden="true" />;
   }
@@ -148,13 +154,14 @@ export function FieldDistributionWidget({
   // it before the percent transform mutates `insights`.
   if (config?.chartType === "table") {
     const countFormatter =
-      measure === "duration" ? formatDurationHuman : (v: number) => formatCount(v);
+      measure === "duration" ? formatDurationHuman : (v: number) => formatCount(v, decimals);
     return (
       <FieldDistributionTable
         rows={data?.insights ?? []}
         prev={data?.compareInsights ?? []}
         valueFormatter={countFormatter}
         measureLabel={labels.measureLabel}
+        decimals={decimals}
       />
     );
   }
@@ -165,29 +172,32 @@ export function FieldDistributionWidget({
     const total = insights.reduce((sum, d) => sum + d.nTimes, 0);
     insights = insights.map((d) => ({
       text: d.text,
-      nTimes: total > 0 ? Number(((d.nTimes / total) * 100).toFixed(1)) : 0,
+      nTimes: total > 0 ? roundHalfUp((d.nTimes / total) * 100, decimals ?? 1) : 0,
     }));
     if (compareInsights.length > 0) {
       const cTotal = compareInsights.reduce((sum, d) => sum + d.nTimes, 0);
       compareInsights = compareInsights.map((d) => ({
         text: d.text,
-        nTimes: cTotal > 0 ? Number(((d.nTimes / cTotal) * 100).toFixed(1)) : 0,
+        nTimes: cTotal > 0 ? roundHalfUp((d.nTimes / cTotal) * 100, decimals ?? 1) : 0,
       }));
     }
   }
 
   // Averages of a numeric field can be fractional (e.g. 54.3) — show up to one
   // decimal. Sums reuse the grouped count formatter; duration stays human-readable.
+  // A dashboard that sets its own decimals overrides these defaults.
   const valueFormatter = isPercent
-    ? (v: number) => `${v.toFixed(1)}%`
+    ? (v: number) => (decimals !== undefined ? formatPercentShare(v, decimals) : `${v.toFixed(1)}%`)
     : isAverage
       ? (v: number) =>
-          Number.isFinite(v)
-            ? v.toLocaleString("en-US", { maximumFractionDigits: 1 })
-            : String(v)
+          !Number.isFinite(v)
+            ? String(v)
+            : decimals !== undefined
+              ? formatCount(v, decimals)
+              : v.toLocaleString("en-US", { maximumFractionDigits: 1 })
       : measure === "duration"
         ? formatDurationHuman
-        : formatCount;
+        : (v: number) => formatCount(v, decimals);
 
   if (config?.chartType === "donut") {
     return (

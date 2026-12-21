@@ -29,7 +29,8 @@ import {
   THRESHOLD_TEXT_CLASS,
   type SpecThreshold,
 } from "./spec-thresholds";
-import { formatCount, formatDurationHuman } from "./format";
+import { formatCount, formatDurationHuman, formatPercentShare } from "./format";
+import { useDashboardDecimals } from "./number-format-context";
 import { DashboardLinkCell, isLinkColumn } from "./link-cell";
 import {
   SessionCardGrid,
@@ -144,17 +145,22 @@ function compareCells(
 function formatCell(
   cell: string | number | null,
   format: TableWidgetColumn["format"],
+  decimals?: number,
 ): string {
   if (cell == null) return "—";
   if (typeof cell !== "number") return cell;
   if (format === "duration") return formatDurationHuman(cell);
-  if (format === "percent") return `${Math.round(cell * 100)}%`;
-  return formatCount(cell);
+  if (format === "percent") return formatPercentShare(cell * 100, decimals);
+  return formatCount(cell, decimals);
 }
 
-function cardLine(cell: string | number | null | undefined, format: TableWidgetColumn["format"]): string | null {
+function cardLine(
+  cell: string | number | null | undefined,
+  format: TableWidgetColumn["format"],
+  decimals?: number,
+): string | null {
   if (cell == null || cell === "") return null;
-  return formatCell(cell, format);
+  return formatCell(cell, format, decimals);
 }
 
 function toCard(
@@ -164,11 +170,12 @@ function toCard(
   card: SessionCardConfig | undefined,
   cardAvatar?: (value: string) => string | undefined,
   avatarShape?: DashboardProfileImageShape,
+  decimals?: number,
 ): SessionCardData {
   // A link cell is a URL, never card text.
   const lineFor = (header: string): string | null => {
     const col = columns.findIndex((c) => c.header === header);
-    return col < 0 || isLinkColumn(columns[col]) ? null : cardLine(row.cells[col], columns[col].format);
+    return col < 0 || isLinkColumn(columns[col]) ? null : cardLine(row.cells[col], columns[col].format, decimals);
   };
   const linesFor = (headers: string[] = []): string[] =>
     headers.map(lineFor).filter((line): line is string => !!line);
@@ -430,8 +437,8 @@ function ClampedTextCell({
   /** Long narrative text gets a wider, capped column. */
   wide: boolean;
   /**
-   * In the last column the wide text drops its 28rem cap and fills the cell, since
-   * no later column can be squeezed and the cap would only leave an empty band.
+   * In the last text column the wide text drops its 28rem cap and fills the cell, since
+   * only fixed-width link columns can follow it and the cap would only leave an empty band.
    */
   lastColumn: boolean;
   readMoreLabel: string;
@@ -501,6 +508,9 @@ export function TableWidget({
   onRetry,
 }: TableWidgetProps) {
   const columns = data?.columns ?? [];
+  const decimals = useDashboardDecimals();
+  // Link columns are fixed-width, so the last column holding text is the one that may fill the row.
+  const lastTextColumn = columns.reduce((last, column, index) => (isLinkColumn(column) ? last : index), -1);
 
   const initialSort = useMemo(() => {
     if (!config.sort) return null;
@@ -576,7 +586,7 @@ export function TableWidget({
     config.display === "cards" &&
     config.card?.layout === "rows" &&
     rowByIndex >= 0 &&
-    visibleRows.some((row) => !!cardLine(row.cells[rowByIndex], columns[rowByIndex].format)?.trim());
+    visibleRows.some((row) => !!cardLine(row.cells[rowByIndex], columns[rowByIndex].format, decimals)?.trim());
   const showPager = !asRows && visibleRows.length > Math.min(pageSize, PAGE_SIZE_OPTIONS[0]);
 
   if (isLoading) {
@@ -630,8 +640,8 @@ export function TableWidget({
       {asCards && visibleRows.length === 0 && emptyState}
       {asCards && visibleRows.length > 0 && (
         <SessionCardGrid
-          cards={cardRows.map(({ row, index }) => toCard(row, index, columns, config.card, cardAvatar, avatarShape))}
-          hero={heroRow ? toCard(heroRow.row, heroRow.index, columns, config.card, cardAvatar, avatarShape) : undefined}
+          cards={cardRows.map(({ row, index }) => toCard(row, index, columns, config.card, cardAvatar, avatarShape, decimals))}
+          hero={heroRow ? toCard(heroRow.row, heroRow.index, columns, config.card, cardAvatar, avatarShape, decimals) : undefined}
           config={config.card}
           clickable={clickable}
           audioOnlyLabel={labels.audioOnly}
@@ -758,7 +768,7 @@ export function TableWidget({
                         typeof cell === "number"
                           ? resolveThresholdStatus(cell, column.thresholds)
                           : null;
-                      const formatted = formatCell(cell, column.format);
+                      const formatted = formatCell(cell, column.format, decimals);
                       // Numbers, dates and short labels never wrap; every longer text
                       // wraps, so it is clamped and measured for Read more.
                       const wraps = typeof cell === "string" && cell.length > SHORT_TEXT_LIMIT;
@@ -773,7 +783,7 @@ export function TableWidget({
                             <ClampedTextCell
                               text={formatted}
                               wide={cell.length > LONG_TEXT_LIMIT}
-                              lastColumn={colIndex === columns.length - 1}
+                              lastColumn={colIndex === lastTextColumn}
                               readMoreLabel={labels.readMore ?? "Read more"}
                               observe={observeClamp}
                             />
