@@ -5,6 +5,7 @@ import {
   TableWidget,
   type TableWidgetData,
 } from "../../../src/components/dashboards/table-widget";
+import { DashboardNumberFormatProvider } from "../../../src/components/dashboards/number-format-context";
 
 const LABELS = {
   title: "Media table",
@@ -471,6 +472,19 @@ describe("TableWidget long text", () => {
     expect(earlierWrapper).toHaveClass("min-w-[16rem]", "max-w-md");
     expect(lastWrapper).toHaveClass("min-w-[16rem]");
     expect(lastWrapper).not.toHaveClass("max-w-md");
+  });
+
+  it("lets long text fill its cell when only a link column follows it", () => {
+    const note = "g".repeat(200);
+    const data: TableWidgetData = {
+      columns: [{ header: "What to do" }, { header: "Record", kind: "link", linkLabel: "Open record" }],
+      rows: [{ name: "Row 1", cells: [note, "https://app.example.com/r/1"] }],
+      total: 1,
+    };
+    render(<TableWidget data={data} isLoading={false} isError={false} config={{}} labels={LABELS} />);
+    const wrapper = screen.getByText(note).parentElement as HTMLElement;
+    expect(wrapper).toHaveClass("min-w-[16rem]");
+    expect(wrapper).not.toHaveClass("max-w-md");
   });
 
   it("opens the full text from Read more without firing the row click", async () => {
@@ -1058,5 +1072,29 @@ describe("TableWidget link columns", () => {
     );
     expect(screen.getByRole("heading", { name: "Booked" })).toBeInTheDocument();
     expect(screen.queryByText(URL_1)).toBeNull();
+  });
+});
+
+describe("TableWidget dashboard decimals", () => {
+  const SCORES: TableWidgetData = {
+    columns: [{ header: "Avg score" }, { header: "Share", format: "percent" }],
+    rows: [{ name: "Amy", cells: [53.7, 1 / 3] }],
+    total: 1,
+  };
+
+  it("keeps two decimals by default", () => {
+    render(<TableWidget data={SCORES} isLoading={false} isError={false} config={{}} labels={LABELS} />);
+    expect(screen.getByText("53.70")).toBeInTheDocument();
+    expect(screen.getByText("33.33%")).toBeInTheDocument();
+  });
+
+  it("shows the dashboard's own decimals without trailing zeros", () => {
+    render(
+      <DashboardNumberFormatProvider decimals={1}>
+        <TableWidget data={SCORES} isLoading={false} isError={false} config={{}} labels={LABELS} />
+      </DashboardNumberFormatProvider>,
+    );
+    expect(screen.getByText("53.7")).toBeInTheDocument();
+    expect(screen.getByText("33.3%")).toBeInTheDocument();
   });
 });

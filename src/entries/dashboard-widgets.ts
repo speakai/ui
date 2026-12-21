@@ -152,4 +152,10 @@ export {
   formatFileSize,
   formatNumberSuffix,
   formatDurationHuman,
+  formatCount,
+  formatPercentShare,
 } from "../components/dashboards/format";
+export {
+  DashboardNumberFormatProvider,
+  useDashboardDecimals,
+} from "../components/dashboards/number-format-context";
