@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.42.1 (2026-12-21)
+
+- fix(dashboards): distribution table uses the shared table style (#117)
+
 ## v0.42.0 (2026-12-21)
 
 - feat(dashboards): per-dashboard decimals and full-width text before link columns (#116)
