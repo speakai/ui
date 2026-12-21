@@ -64,16 +64,36 @@ export function formatNumberSuffix(input: number, decimals?: number): string {
  *
  * Fractional values keep two decimal places ("4.80", "2.54") — an average like a
  * 1-5 score must never round to a whole number, which collapses a leaderboard
- * into ties and misreports the value.
+ * into ties and misreports the value. A dashboard that sets its own `decimals`
+ * shows at most that many places instead.
  */
-export function formatCount(input: number): string {
+export function formatCount(input: number, decimals?: number): string {
   if (Number.isNaN(input) || !isNumeric(input)) return String(input);
   if (Math.abs(input) >= 100_000) return formatNumberSuffix(input, 1);
+  // A dashboard's own rounding: at most `decimals` places, trailing zeros dropped (2.70 → "2.7").
+  if (decimals !== undefined) {
+    return roundHalfUp(input, decimals).toLocaleString("en-US", { maximumFractionDigits: decimals });
+  }
   if (Number.isInteger(input)) return input.toLocaleString("en-US");
   return input.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+}
+
+/**
+ * Round half away from zero on the decimal digits as written, so 48.85 → 48.9
+ * even though the float 48.85 is stored as 48.8499….
+ */
+export function roundHalfUp(value: number, decimals: number): number {
+  const sign = value < 0 ? -1 : 1;
+  const shifted = Math.round(Number(`${Math.abs(value)}e${decimals}`));
+  return sign * Number(`${shifted}e-${decimals}`);
+}
+
+/** A 0–100 share as a percent label, with the dashboard's rounding when it sets one. */
+export function formatPercentShare(percent: number, decimals?: number): string {
+  return `${formatCount(percent, decimals)}%`;
 }
 
 /** Format aggregate seconds as a human-readable duration (e.g. "1,004h 4m"). */
