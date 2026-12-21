@@ -2,8 +2,8 @@ import { createRef } from "react";
 import { act, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { EditorView } from "prosemirror-view";
-import { useTranscriptProseMirror } from "../../src/transcript";
-import type { UseTranscriptProseMirrorParams } from "../../src/transcript";
+import { useTranscriptProseMirror } from "../../src/transcript-editor";
+import type { UseTranscriptProseMirrorParams } from "../../src/transcript-editor";
 
 const segments = [
   {

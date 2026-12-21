@@ -21,6 +21,11 @@
       "import": "./dist/transcript.mjs",
       "require": "./dist/transcript.js"
     },
+    "./transcript-editor": {
+      "types": "./dist/transcript-editor.d.ts",
+      "import": "./dist/transcript-editor.mjs",
+      "require": "./dist/transcript-editor.js"
+    },
     "./transcript-utils": {
       "types": "./dist/transcript-utils.d.ts",
       "import": "./dist/transcript-utils.mjs",
@@ -296,6 +301,9 @@
       ],
       "transcript": [
         "dist/transcript.d.ts"
+      ],
+      "transcript-editor": [
+        "dist/transcript-editor.d.ts"
       ],
       "transcript-utils": [
         "dist/transcript-utils.d.ts"

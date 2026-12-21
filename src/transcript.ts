@@ -1,7 +1,8 @@
 /**
  * @speakai/ui/transcript — ProseMirror schema, plugins, and utilities for transcript editing.
  *
- * Requires prosemirror peer deps. Separate entry to avoid forcing them on UI-only consumers.
+ * Needs prosemirror-model, -state and -view. The editing hook needs three more and is in @speakai/ui/transcript-editor.
+ * Separate entry to avoid forcing them on UI-only consumers.
  *
  *   import { transcriptSchema, createHighlightPlugin } from "@speakai/ui/transcript"
  */
@@ -106,8 +107,5 @@ export {
 export type { CommentAnchorRange, CommentAnchorsState } from "./transcript/editor/comment-anchors-plugin";
 
 export { applySpeakerRename } from "./transcript/editor/apply-speaker-rename";
-
-export { useTranscriptProseMirror, createEditablePlugins } from "./transcript/editor/use-transcript-prosemirror";
-export type { UseTranscriptProseMirrorParams } from "./transcript/editor/use-transcript-prosemirror";
 
 export * from "./transcript-utils";

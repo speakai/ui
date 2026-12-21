@@ -11,7 +11,8 @@ import type { Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { undo } from "prosemirror-history";
 import { transcriptSchema as schema } from "../../src/transcript/schema";
-import { buildDocFromSegments, createEditablePlugins } from "../../src/transcript";
+import { buildDocFromSegments } from "../../src/transcript";
+import { createEditablePlugins } from "../../src/transcript-editor";
 import {
   duplicateParagraphCommand,
   handleBackspaceKey,

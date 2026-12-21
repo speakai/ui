@@ -7,6 +7,7 @@ export default defineConfig({
     "src/index.ts",
     "src/media.ts",
     "src/transcript.ts",
+    "src/transcript-editor.ts",
     "src/transcript-utils.ts",
     // Per-component entries
     "src/entries/accordion.ts",

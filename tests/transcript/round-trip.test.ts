@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ITranscriptSegment } from "@speakai/shared";
 import { EditorState } from "prosemirror-state";
-import { buildDocFromSegments, createEditablePlugins, extractSegmentsFromDoc } from "../../src/transcript";
+import { buildDocFromSegments, extractSegmentsFromDoc } from "../../src/transcript";
+import { createEditablePlugins } from "../../src/transcript-editor";
 import type { TranscriptSegmentWithFeedback } from "../../src/transcript";
 import { handleBackspaceKey } from "../../src/transcript/plugins/edit-commands";
 import { setCursor } from "./helpers";

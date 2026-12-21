@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { buildDocFromSegments, createEditablePlugins, createMediaKeymapPlugin } from "../../src/transcript";
+import { buildDocFromSegments, createMediaKeymapPlugin } from "../../src/transcript";
+import { createEditablePlugins } from "../../src/transcript-editor";
 import type { MediaKeymapOptions } from "../../src/transcript";
 import { setCursor } from "./helpers";
 

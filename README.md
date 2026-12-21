@@ -53,7 +53,8 @@ Peer dependencies: `react` and `react-dom` 18 or newer and `tailwindcss` 4. Some
 |---|---|
 | Chart entries (`@speakai/ui/analytics-bar-chart`, `analytics-line-chart`, `sentiment-pie-chart`, `sentiment-comparison-bar-chart`) or `@speakai/ui/dashboard-widgets` | `recharts` (2.15 or newer) |
 | `@speakai/ui/analytics-word-cloud` | `@isoterik/react-word-cloud` |
-| `@speakai/ui/transcript` | `prosemirror-commands`, `prosemirror-history`, `prosemirror-keymap`, `prosemirror-model`, `prosemirror-state`, `prosemirror-view` |
+| `@speakai/ui/transcript` | `prosemirror-model`, `prosemirror-state`, `prosemirror-view` |
+| `@speakai/ui/transcript-editor` | The three above, `prosemirror-commands`, `prosemirror-history`, `prosemirror-keymap` |
 
 ## Setup
 
@@ -167,7 +168,8 @@ The barrel import (`from "@speakai/ui"`) still works for backward compatibility.
 | `@speakai/ui/time-picker` | TimePicker |
 | `@speakai/ui/toast` | ToastContainer, ToastProvider, useToast |
 | `@speakai/ui/tooltip` | Tooltip |
-| `@speakai/ui/transcript` | transcriptSchema, the transcript editor (`useTranscriptProseMirror`, `buildDocFromSegments`, paragraph headers) and its ProseMirror plugins (highlight, find-replace, clip selection, context menu, labels, confidence, comments); needs every `prosemirror-*` peer and `@speakai/ui/transcript.css` |
+| `@speakai/ui/transcript` | transcriptSchema, the document builder (`buildDocFromSegments`), paragraph headers and the ProseMirror plugins (highlight, find-replace, clip selection, context menu, labels, confidence, comments); needs `prosemirror-model`, `-state`, `-view` and `@speakai/ui/transcript.css` |
+| `@speakai/ui/transcript-editor` | The editing hook `useTranscriptProseMirror` and its plugin set `createEditablePlugins`; needs every `prosemirror-*` peer |
 | `@speakai/ui/transcript-utils` | Transcript helpers with no ProseMirror dependency: speaker names and colors, confidence levels, paragraph grouping, time formatting, copy as text or HTML |
 
 </details>
@@ -379,7 +381,8 @@ import { SentimentComparisonBarChart } from "@speakai/ui/sentiment-comparison-ba
 import { DashboardWidgetView } from "@speakai/ui/dashboard-widgets";
 
 // Transcript editing (ProseMirror; needs the prosemirror-* peers)
-import { useTranscriptProseMirror, extractSegmentsFromDoc } from "@speakai/ui/transcript";
+import { extractSegmentsFromDoc } from "@speakai/ui/transcript";
+import { useTranscriptProseMirror } from "@speakai/ui/transcript-editor";
 import { speakerDisplayName } from "@speakai/ui/transcript-utils";
 ```
 
@@ -2171,7 +2174,7 @@ Read-only transcript with speaker labels, timestamps and a highlight on the word
 
 ### Transcript editor
 
-`@speakai/ui/transcript` exports an editable transcript: the `useTranscriptProseMirror` hook, the document builder (`buildDocFromSegments`, and `extractSegmentsFromDoc` to save), the ProseMirror schema and each plugin on its own. It needs all six `prosemirror-*` peer dependencies and its stylesheet:
+`@speakai/ui/transcript-editor` exports the `useTranscriptProseMirror` hook for an editable transcript. `@speakai/ui/transcript` has the document builder (`buildDocFromSegments`, and `extractSegmentsFromDoc` to save), the ProseMirror schema and each plugin on its own. The hook needs all six `prosemirror-*` peer dependencies and its stylesheet:
 
 ```css
 @import "@speakai/ui/styles.css";
@@ -2182,7 +2185,8 @@ Speaker colors read `--speaker-lightness`, `--speaker-lightness-light` and `--sp
 
 ```tsx
 import { useRef } from "react";
-import { extractSegmentsFromDoc, useTranscriptProseMirror } from "@speakai/ui/transcript";
+import { extractSegmentsFromDoc } from "@speakai/ui/transcript";
+import { useTranscriptProseMirror } from "@speakai/ui/transcript-editor";
 
 function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipForward, onSave }) {
   const editorRef = useRef<HTMLDivElement>(null);
