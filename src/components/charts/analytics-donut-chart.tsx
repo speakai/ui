@@ -68,8 +68,10 @@ export function AnalyticsDonutChart({
                 nameKey="label"
                 cx="50%"
                 cy="50%"
-                innerRadius={60}
-                outerRadius={110}
+                // Relative to the plot area (after recharts reserves the legend), so a narrow
+                // phone card shrinks the donut instead of letting it run into the legend.
+                innerRadius="48%"
+                outerRadius="85%"
                 // recharts v3 leaves animated <path> series (Pie sectors, Line curves)
                 // unpainted until a reflow; a static render commits the sectors on first paint.
                 isAnimationActive={false}
