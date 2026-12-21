@@ -6,29 +6,9 @@
  * form yields the leading hour field (0 for almost every segment), so parsing
  * has to be explicit.
  */
+import { formatClock } from "@speakai/shared";
 
-/** Parse `HH:MM:SS.mmm`, `H:MM:SS` or `MM:SS` to seconds. */
-export function timestampToSeconds(ts: string): number {
-  try {
-    const [timePart, msPart] = ts.split(".");
-    const parts = timePart.split(":").map(Number);
-    let secs = 0;
-    if (parts.length === 3) secs = parts[0] * 3600 + parts[1] * 60 + parts[2];
-    else if (parts.length === 2) secs = parts[0] * 60 + parts[1];
-    else secs = parts[0];
-    if (msPart) secs += parseInt(msPart.padEnd(3, "0")) / 1000;
-    return isNaN(secs) ? 0 : secs;
-  } catch {
-    return 0;
-  }
-}
-
-/** Seconds for either boundary form. Unparseable input is 0, never NaN. */
-export function toSeconds(value: string | number | null | undefined): number {
-  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
-  if (!value) return 0;
-  return timestampToSeconds(value);
-}
+export { timestampToSeconds, toSeconds } from "@speakai/shared";
 
 /**
  * Format seconds as HH:MM:SS.mmm for the transcript timestamp editor.
@@ -45,17 +25,6 @@ export function formatTimecode(seconds: number | null | undefined): string {
   const s = Math.floor((totalMs % 60000) / 1000);
   const ms = totalMs % 1000;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${String(ms).padStart(3, "0")}`;
-}
-
-/** Seconds as `MM:SS` or `H:MM:SS`. Negative and NaN input read as 0. */
-function formatClock(totalSeconds: number): string {
-  const safe = Number.isFinite(totalSeconds) ? Math.max(0, Math.floor(totalSeconds)) : 0;
-  const hours = Math.floor(safe / 3600);
-  const minutes = Math.floor((safe % 3600) / 60);
-  const seconds = safe % 60;
-  const ss = String(seconds).padStart(2, "0");
-  const mm = String(minutes).padStart(2, "0");
-  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
 /**

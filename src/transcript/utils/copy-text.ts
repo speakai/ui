@@ -1,17 +1,7 @@
+import { escapeHtml, speakerDisplayName } from "@speakai/shared";
 import type { ITranscriptSegment } from "@speakai/shared";
-import { speakerDisplayName } from "./speaker";
 
 export type TranscriptCopyOptions = { includeSpeakers?: boolean; includeTimestamps?: boolean; groupBySpeaker?: boolean };
-
-/** Escape text for HTML element content and quoted attribute values. */
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/'/g, "&#39;");
-}
 
 /** One output line: the timestamp and speaker label are set only when the options include them. */
 function buildTranscriptLines(
