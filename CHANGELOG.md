@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.42.2 (2026-12-21)
+
+- fix(charts): donut scales with its card instead of overlapping the legend (#118)
+
 ## v0.42.1 (2026-12-21)
 
 - fix(dashboards): distribution table uses the shared table style (#117)
