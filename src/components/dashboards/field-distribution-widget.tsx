@@ -13,6 +13,7 @@ import { TagsIcon } from "./icons";
 import type { WidgetCommonLabels } from "./types";
 import { formatCount, formatDurationHuman, formatPercentShare, roundHalfUp } from "./format";
 import { useDashboardDecimals } from "./number-format-context";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../Table";
 
 export interface FieldDistributionLabels extends WidgetCommonLabels {
   /** Chart accessible/figcaption title. */
@@ -58,52 +59,47 @@ function FieldDistributionTable({
   const total = rows.reduce((sum, d) => sum + d.nTimes, 0);
   const prevByText = new Map(prev.map((d) => [d.text, d.nTimes]));
   const hasPrev = prev.length > 0;
+  // Built from the same Table parts as the table widget, so headers, borders and spacing match every other dashboard table.
   return (
-    <div className="w-full overflow-x-auto">
-      <table className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-border text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <th className="py-2 pr-3 text-left">Category</th>
-            <th className="py-2 px-3 text-right">{measureLabel ?? "Count"}</th>
-            <th className="py-2 px-3 text-right">% of total</th>
-            {hasPrev && <th className="py-2 pl-3 text-right">vs prev period</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((d) => {
-            const pct = total > 0 ? (d.nTimes / total) * 100 : 0;
-            const prevN = prevByText.get(d.text);
-            const delta = prevN != null ? d.nTimes - prevN : null;
-            const deltaPct =
-              prevN != null && prevN > 0 ? Math.round(((d.nTimes - prevN) / prevN) * 100) : null;
-            const arrow = delta == null || delta === 0 ? "" : delta > 0 ? "▲" : "▼";
-            const sign = (n: number) => (n > 0 ? "+" : "−");
-            return (
-              <tr key={d.text} className="border-b border-border/50 last:border-0">
-                <td className="py-2 pr-3 text-left text-foreground">{d.text}</td>
-                <td className="py-2 px-3 text-right font-medium tabular-nums text-foreground">
-                  {valueFormatter(d.nTimes)}
-                </td>
-                <td className="py-2 px-3 text-right tabular-nums text-muted-foreground">
-                  {formatPercentShare(pct, decimals)}
-                </td>
-                {hasPrev && (
-                  <td className="py-2 pl-3 text-right tabular-nums text-muted-foreground">
-                    {delta == null
-                      ? "—"
-                      : delta === 0
-                        ? "no change"
-                        : `${arrow} ${sign(delta)}${Math.abs(delta)}${
-                            deltaPct != null ? ` (${sign(deltaPct)}${Math.abs(deltaPct)}%)` : ""
-                          }`}
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Category</TableHead>
+          <TableHead className="text-right">{measureLabel ?? "Count"}</TableHead>
+          <TableHead className="text-right">% of total</TableHead>
+          {hasPrev && <TableHead className="text-right">vs prev period</TableHead>}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((d) => {
+          const pct = total > 0 ? (d.nTimes / total) * 100 : 0;
+          const prevN = prevByText.get(d.text);
+          const delta = prevN != null ? d.nTimes - prevN : null;
+          const deltaPct =
+            prevN != null && prevN > 0 ? Math.round(((d.nTimes - prevN) / prevN) * 100) : null;
+          const arrow = delta == null || delta === 0 ? "" : delta > 0 ? "▲" : "▼";
+          const sign = (n: number) => (n > 0 ? "+" : "−");
+          return (
+            <TableRow key={d.text}>
+              <TableCell>{d.text}</TableCell>
+              <TableCell className="text-right tabular-nums">{valueFormatter(d.nTimes)}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatPercentShare(pct, decimals)}</TableCell>
+              {hasPrev && (
+                <TableCell className="text-right tabular-nums text-muted-foreground">
+                  {delta == null
+                    ? "—"
+                    : delta === 0
+                      ? "no change"
+                      : `${arrow} ${sign(delta)}${Math.abs(delta)}${
+                          deltaPct != null ? ` (${sign(deltaPct)}${Math.abs(deltaPct)}%)` : ""
+                        }`}
+                </TableCell>
+              )}
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }
 
