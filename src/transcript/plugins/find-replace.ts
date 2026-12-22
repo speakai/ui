@@ -10,6 +10,7 @@ import { Decoration, DecorationSet } from "prosemirror-view";
 import type { Transaction, EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { Node as PMNode } from "prosemirror-model";
+import { speakerFilterPluginKey } from "./speaker-filter";
 
 export const findReplacePluginKey = new PluginKey("findReplace");
 
@@ -84,7 +85,8 @@ function findMatches(
   query: string,
   caseSensitive: boolean,
   useRegex = false,
-  wholeWord = false
+  wholeWord = false,
+  shownSpeakers: ReadonlySet<string> = new Set()
 ): Array<{ from: number; to: number }> {
   // One letter matches almost everywhere, unless it has to be a word of its own
   if (!query || (query.length < 2 && !(wholeWord && !useRegex))) return [];
@@ -108,6 +110,8 @@ function findMatches(
   };
 
   doc.descendants((node, pos) => {
+    // The speaker filter hides these paragraphs, so their matches are not counted, visited or replaced.
+    if (node.type.name === "paragraph_container" && shownSpeakers.size > 0 && !shownSpeakers.has(String(node.attrs.speakerId))) return false;
     if (!node.isTextblock) return true;
 
     const block = flattenTextblock(node, pos);
@@ -177,20 +181,27 @@ export function createFindReplacePlugin() {
       apply(
         tr: Transaction,
         value: FindReplacePluginState,
-        _oldState: EditorState,
+        oldState: EditorState,
         newState: EditorState
       ): FindReplacePluginState {
         const meta = tr.getMeta(findReplacePluginKey) as FindReplaceMeta | undefined;
+        // Read from the change itself, as the speaker filter may update its state after this plugin.
+        const filterMeta = tr.getMeta(speakerFilterPluginKey) as { filteredSpeakers?: Set<string> } | undefined;
+        const shown: ReadonlySet<string> =
+          filterMeta?.filteredSpeakers ??
+          (speakerFilterPluginKey.getState(oldState) as { filteredSpeakers?: Set<string> } | undefined)?.filteredSpeakers ??
+          new Set();
 
         if (!meta) {
-          // If doc changed, remap decorations
-          if (tr.docChanged) {
+          // If doc changed or other speakers are shown, find the matches again
+          if (tr.docChanged || filterMeta) {
             const matches = findMatches(
               newState.doc,
               value.searchQuery,
               value.caseSensitive,
               value.useRegex,
-              value.wholeWord
+              value.wholeWord,
+              shown
             );
             const currentIndex = Math.min(
               value.currentMatchIndex,
@@ -218,8 +229,8 @@ export function createFindReplacePlugin() {
           useRegex !== value.useRegex ||
           wholeWord !== value.wholeWord;
 
-        const matches = queryChanged
-          ? findMatches(newState.doc, searchQuery, caseSensitive, useRegex, wholeWord)
+        const matches = queryChanged || filterMeta
+          ? findMatches(newState.doc, searchQuery, caseSensitive, useRegex, wholeWord, shown)
           : value.matches;
 
         let currentIndex =

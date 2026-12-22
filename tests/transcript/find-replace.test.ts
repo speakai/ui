@@ -13,12 +13,15 @@ import { history, undo } from "prosemirror-history";
 import {
   buildDocFromSegments,
   createFindReplacePlugin,
+  createSpeakerFilterPlugin,
   getMatchCount,
+  nextMatch,
   replaceAllMatches,
   replaceCurrentMatch,
   setSearchQuery,
+  setSpeakerFilter,
 } from "../../src/transcript";
-import { makeEditorState } from "./helpers";
+import { makeEditorState, spokenSentence } from "./helpers";
 import { findMatchesForTest } from "../../src/transcript/plugins/find-replace";
 
 const TEXT = "I'm just doing this test recording to see if it";
@@ -152,5 +155,36 @@ describe("whole word", () => {
 
   it("is not needed to search for an opening bracket", () => {
     expect(count("so (inaudible) then", "(inaudible")).toBe(1);
+  });
+});
+
+describe("with the speaker filter on", () => {
+  function openFiltered() {
+    const source = [spokenSentence(1, "Ana", "hello there", 0), spokenSentence(2, "Ben", "hello again", 2)];
+    const state = EditorState.create({
+      doc: buildDocFromSegments(source),
+      plugins: [history(), createFindReplacePlugin(), createSpeakerFilterPlugin()],
+    });
+    view = new EditorView(document.createElement("div"), { state });
+    setSpeakerFilter(view, new Set(["Ana"]));
+    setSearchQuery(view, "hello");
+    return view;
+  }
+
+  it("counts, visits and replaces only the shown matches", () => {
+    const view = openFiltered();
+    // jsdom has no scrolling
+    view.dom.ownerDocument.defaultView!.HTMLElement.prototype.scrollIntoView ??= () => {};
+    expect(getMatchCount(view).count).toBe(1);
+    nextMatch(view);
+    expect(getMatchCount(view).currentIndex).toBe(0);
+    expect(replaceAllMatches(view, "hi")).toBe(1);
+    expect(texts(view)).toEqual(["hi there", "hello again"]);
+  });
+
+  it("finds the hidden match again once its speaker is shown", () => {
+    const view = openFiltered();
+    setSpeakerFilter(view, new Set());
+    expect(getMatchCount(view).count).toBe(2);
   });
 });
