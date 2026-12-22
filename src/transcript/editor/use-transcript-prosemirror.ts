@@ -3,7 +3,6 @@ import { EditorView, type DirectEditorProps } from "prosemirror-view";
 import { EditorState, type Transaction } from "prosemirror-state";
 import { createConfidencePlugin, setConfidenceHighlight } from "./confidence-plugin";
 import { createCommentAnchorsPlugin } from "./comment-anchors-plugin";
-import type { SavedParagraph } from "../utils/paragraphs";
 import { NO_BANDS, type ConfidenceBands } from "../utils/confidence";
 import { history, undo, redo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
@@ -26,7 +25,6 @@ import {
 import {
   createMediaKeymapPlugin,
   type MediaKeymapCallbacks,
-  type MediaKeymapOptions,
 } from "../plugins/media-keymap";
 import { createEditCommandsPlugin } from "../plugins/edit-commands";
 import { createClipSelectionPlugin, setClipMode, getClipTimesFromSelection } from "../plugins/clip-selection";
@@ -40,13 +38,9 @@ import { formatTranscriptAsHtml, formatTranscriptAsText } from "../utils/copy-te
 
 export interface UseTranscriptProseMirrorParams {
   segments: ITranscriptSegment[];
-  /** Saved paragraphs to rebuild instead of grouping by speaker, pause and length. Keep its identity stable, like `segments`. */
-  savedParagraphs?: readonly SavedParagraph[];
   currentTime: number;
   onSeek: (timeInSeconds: number) => void;
   editable: boolean;
-  /** False lets a click on the text only place the cursor; a play button then shows beside the time fields while editing. Default true. Read when the editor is built. */
-  seekOnTextClick?: boolean;
   /** Which confidence levels to mark. Both off means nothing is marked. */
   confidenceBands?: ConfidenceBands;
   editorRef: React.RefObject<HTMLDivElement | null>;
@@ -54,12 +48,10 @@ export interface UseTranscriptProseMirrorParams {
   onPlayPause?: () => void;
   onSpeedDown?: () => void;
   onSpeedUp?: () => void;
-  onSkipBack?: (seconds: number) => void;
-  onSkipForward?: (seconds: number) => void;
+  onSkipBack?: () => void;
+  onSkipForward?: () => void;
   onPause?: () => void;
   onResetSpeed?: () => void;
-  /** Jump length and key choices for the media keys; a change applies to the next key press. */
-  mediaKeymapOptions?: MediaKeymapOptions;
   // Clip mode
   isClipMode?: boolean;
   clipSegments?: { start: number; end: number; order: number }[];
@@ -101,11 +93,9 @@ export function createEditablePlugins() {
 
 export function useTranscriptProseMirror({
   segments,
-  savedParagraphs,
   currentTime,
   onSeek,
   editable,
-  seekOnTextClick = true,
   confidenceBands,
   editorRef,
   onPlayPause,
@@ -115,7 +105,6 @@ export function useTranscriptProseMirror({
   onSkipForward,
   onPause,
   onResetSpeed,
-  mediaKeymapOptions,
   isClipMode,
   clipSegments,
   onClipSelection,
@@ -136,7 +125,6 @@ export function useTranscriptProseMirror({
   const onAddParagraphToClipRef = useRef(onAddParagraphToClip);
   const onParagraphDeletedRef = useRef(onParagraphDeleted);
   const onViewChangeRef = useRef(onViewChange);
-  const mediaKeymapOptionsRef = useRef(mediaKeymapOptions);
   // Read once when the view is built; later changes go through a transaction instead so the
   // editor is never rebuilt and the reader keeps their place.
   const confidenceBandsRef = useRef<ConfidenceBands>(confidenceBands ?? NO_BANDS);
@@ -153,7 +141,6 @@ export function useTranscriptProseMirror({
   useEffect(() => { onAddParagraphToClipRef.current = onAddParagraphToClip; }, [onAddParagraphToClip]);
   useEffect(() => { onParagraphDeletedRef.current = onParagraphDeleted; }, [onParagraphDeleted]);
   useEffect(() => { onViewChangeRef.current = onViewChange; }, [onViewChange]);
-  useEffect(() => { mediaKeymapOptionsRef.current = mediaKeymapOptions; }, [mediaKeymapOptions]);
 
   const [autoScroll, setAutoScroll] = useState(!editable);
   const [searchQuery, setSearchQuery] = useState("");
@@ -178,7 +165,7 @@ export function useTranscriptProseMirror({
   const speakers = useMemo(() => buildSpeakerList(segments), [segments]);
 
   // Build ProseMirror document from segments
-  const doc = useMemo(() => buildDocFromSegments(segments, { paragraphs: savedParagraphs }), [segments, savedParagraphs]);
+  const doc = useMemo(() => buildDocFromSegments(segments), [segments]);
 
   // A refetch hands back a new array identity, which would rebuild the view and
   // throw away uncommitted edits plus the undo history. Freeze rebuilds while
@@ -238,7 +225,7 @@ export function useTranscriptProseMirror({
           onPause: onPause ?? (() => {}),
           onResetSpeed: onResetSpeed ?? (() => {}),
         };
-        plugins.push(createMediaKeymapPlugin(callbacks, () => mediaKeymapOptionsRef.current));
+        plugins.push(createMediaKeymapPlugin(callbacks));
       }
 
       const state = EditorState.create({ doc: activeDoc, plugins });
@@ -266,7 +253,7 @@ export function useTranscriptProseMirror({
         onParagraphDeleted: onParagraphDeletedRef.current
           ? () => onParagraphDeletedRef.current?.()
           : undefined,
-      }), editable, { playButtonWhileEditing: !seekOnTextClick });
+      }), editable);
 
       const viewConfig: DirectEditorProps = {
         state,
@@ -303,7 +290,6 @@ export function useTranscriptProseMirror({
 
           const block = target.closest(".transcript-block");
           if (block) {
-            if (!seekOnTextClick) return false;
             const start = parseFloat(
               block.getAttribute("data-start") || "0"
             );

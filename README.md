@@ -2215,11 +2215,14 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 | Option | Type | Default | What it does |
 |------|------|---------|----------|
 | `confidenceBands` | `{ low: boolean; veryLow: boolean }` | both `false` | Marks sentences the transcription was unsure of, while reading or editing |
-| `mediaKeymapOptions.jumpSeconds` | `number` | `5` | Length passed to `onSkipBack(seconds)` and `onSkipForward(seconds)` |
-| `mediaKeymapOptions.altArrowKeys` | `boolean` | `false` | Alt+Left/Right jump, Alt+Down/Up change speed |
-| `mediaKeymapOptions.jumpBackOnModJ` | `boolean` | `true` | Set `false` so Ctrl/Cmd+J only joins paragraphs |
-| `savedParagraphs` | `{ sentences: { id: number }[] }[]` | none | Rebuilds these paragraphs instead of grouping by speaker, pause and length. Keep its identity stable. `buildDocFromSegments(segments, { paragraphs })` takes the same list |
-| `seekOnTextClick` | `boolean` | `true` | Set `false` so a click on the text only places the cursor. A play button then shows in the paragraph header while editing |
+
+Editors that put the plugins together themselves, instead of using the hook, have a few more choices:
+
+| Where | Option | Default | What it does |
+|------|------|---------|----------|
+| `createMediaKeymapPlugin(callbacks, () => options)` | `jumpBackOnModJ` | `true` | Set `false` so Ctrl/Cmd+J only joins paragraphs |
+| `createTranscriptNodeViews(callbacks, true, options)` | `playButtonWhileEditing` | `false` | Shows a play button beside the paragraph time fields while editing |
+| `buildDocFromSegments(segments, options)` | `paragraphs` | none | Saved paragraphs, as `{ sentences: { id: number }[] }[]`, to rebuild instead of grouping by speaker, pause and length |
 
 The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.
 

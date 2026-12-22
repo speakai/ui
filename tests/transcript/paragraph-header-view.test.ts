@@ -403,6 +403,20 @@ describe("ParagraphHeaderNodeView", () => {
     expect([event.defaultPrevented, document.activeElement === end]).toEqual([false, false]);
   });
 
+  it("with playButtonWhileEditing shows a play button beside the time fields that seeks", () => {
+    mount = document.createElement("div");
+    document.body.appendChild(mount);
+    const onSeek = vi.fn();
+    view = new EditorView(mount, {
+      state: EditorState.create({ doc: buildTestDoc() }),
+      nodeViews: createTranscriptNodeViews(() => ({ onSeek }), true, { playButtonWhileEditing: true }),
+    });
+    const play = mount.querySelector<HTMLButtonElement>(".transcript-paragraph-play")!;
+    expect(play.getAttribute("aria-label")).toBe("Play from 00:10");
+    play.click();
+    expect(onSeek).toHaveBeenCalledWith(10);
+  });
+
   it("stores a typed time on leaving both fields, not on going from one to the other", () => {
     mount = document.createElement("div");
     document.body.appendChild(mount);

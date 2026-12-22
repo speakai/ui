@@ -37,12 +37,12 @@ function press(target: EditorView, key: string, modifiers: KeyboardEventInit = {
 }
 
 describe("media keys by default", () => {
-  it("jump by 5 seconds and leave the Alt+arrow keys to the browser", () => {
+  it("jump back and forward, and leave the Alt+arrow keys to the browser", () => {
     const { view, calls } = mount();
     press(view, "F7");
     press(view, "F8");
-    expect(calls.onBack).toHaveBeenCalledWith(5);
-    expect(calls.onForward).toHaveBeenCalledWith(5);
+    expect(calls.onBack).toHaveBeenCalledTimes(1);
+    expect(calls.onForward).toHaveBeenCalledTimes(1);
 
     for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) press(view, key, { altKey: true });
     expect(calls.onBack).toHaveBeenCalledTimes(1);
@@ -59,26 +59,7 @@ describe("media keys by default", () => {
   });
 });
 
-describe("media key options", () => {
-  it("map Alt+arrows to the jump and speed keys with the chosen length", () => {
-    const { view, calls } = mount({ altArrowKeys: true, jumpSeconds: 2 });
-    for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]) {
-      expect(press(view, key, { altKey: true }), key).toBe(true);
-    }
-    expect(calls.onBack).toHaveBeenCalledWith(2);
-    expect(calls.onForward).toHaveBeenCalledWith(2);
-    expect(calls.onSpeedUp).toHaveBeenCalledTimes(1);
-    expect(calls.onSpeedDown).toHaveBeenCalledTimes(1);
-  });
-
-  it("leave Alt+Shift, Ctrl+Alt and plain arrows alone", () => {
-    const { view, calls } = mount({ altArrowKeys: true });
-    press(view, "ArrowLeft", { altKey: true, shiftKey: true });
-    press(view, "ArrowLeft", { altKey: true, ctrlKey: true });
-    press(view, "ArrowLeft");
-    expect(calls.onBack).not.toHaveBeenCalled();
-  });
-
+describe("jumpBackOnModJ off", () => {
   it("give Ctrl+J one meaning: it joins, and in the first paragraph it does nothing", () => {
     const { view, calls } = mount({ jumpBackOnModJ: false });
     view.updateState(setCursor(view.state, 0, 2));

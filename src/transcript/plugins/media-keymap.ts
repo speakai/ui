@@ -1,5 +1,5 @@
 /**
- * ProseMirror plugin for media-playback keyboard shortcuts (Mod-K/J/L, F4–F10, optional Alt+arrows).
+ * ProseMirror plugin for media-playback keyboard shortcuts (Mod-K/J/L, F4–F10).
  *
  * Uses handleKeyDown instead of prosemirror-keymap because F-keys are not
  * supported by ProseMirror's built-in keymap normalization.
@@ -11,23 +11,16 @@ export interface MediaKeymapCallbacks {
   onPlayPause(): void;
   onSpeedDown(): void;
   onSpeedUp(): void;
-  /** `seconds` is the configured jump length; ignore it to keep a length of your own. */
-  onBack(seconds: number): void;
-  onForward(seconds: number): void;
+  onBack(): void;
+  onForward(): void;
   onPause(): void;
   onResetSpeed(): void;
 }
 
 export interface MediaKeymapOptions {
-  /** Seconds passed to `onBack` and `onForward`. Default 5. */
-  jumpSeconds?: number;
-  /** Alt+Left/Right jump, Alt+Down/Up change speed. Default false. */
-  altArrowKeys?: boolean;
   /** Mod-J jumps back when the edit commands did not use it. Set false where Mod-J must only join paragraphs. Default true. */
   jumpBackOnModJ?: boolean;
 }
-
-const DEFAULT_JUMP_SECONDS = 5;
 
 /** @param getOptions - Read on every key press, so options can change without rebuilding the editor. */
 export function createMediaKeymapPlugin(
@@ -38,7 +31,7 @@ export function createMediaKeymapPlugin(
     props: {
       handleKeyDown(_view, event: KeyboardEvent) {
         const mod = event.metaKey || event.ctrlKey;
-        const { jumpSeconds = DEFAULT_JUMP_SECONDS, altArrowKeys = false, jumpBackOnModJ = true } = getOptions() ?? {};
+        const { jumpBackOnModJ = true } = getOptions() ?? {};
 
         // Cmd/Ctrl shortcuts (primary shortcuts matching Angular)
         if (mod) {
@@ -51,32 +44,11 @@ export function createMediaKeymapPlugin(
               // Only handle when not in edit mode (edit-commands plugin has priority in editable views)
               if (!jumpBackOnModJ) return false;
               event.preventDefault();
-              callbacks.onBack(jumpSeconds);
+              callbacks.onBack();
               return true;
             case "l":
               event.preventDefault();
-              callbacks.onForward(jumpSeconds);
-              return true;
-          }
-        }
-
-        if (altArrowKeys && event.altKey && !mod && !event.shiftKey) {
-          switch (event.key) {
-            case "ArrowLeft":
-              event.preventDefault();
-              callbacks.onBack(jumpSeconds);
-              return true;
-            case "ArrowRight":
-              event.preventDefault();
-              callbacks.onForward(jumpSeconds);
-              return true;
-            case "ArrowDown":
-              event.preventDefault();
-              callbacks.onSpeedDown();
-              return true;
-            case "ArrowUp":
-              event.preventDefault();
-              callbacks.onSpeedUp();
+              callbacks.onForward();
               return true;
           }
         }
@@ -97,11 +69,11 @@ export function createMediaKeymapPlugin(
             return true;
           case "F7":
             event.preventDefault();
-            callbacks.onBack(jumpSeconds);
+            callbacks.onBack();
             return true;
           case "F8":
             event.preventDefault();
-            callbacks.onForward(jumpSeconds);
+            callbacks.onForward();
             return true;
           case "F9":
             event.preventDefault();
