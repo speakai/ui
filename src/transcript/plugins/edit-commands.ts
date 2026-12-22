@@ -47,14 +47,6 @@ function findAncestorOfType(
   return null;
 }
 
-/** How two joined paragraphs are put together. Every option is off by default. */
-export interface EditCommandOptions {
-  /** A paragraph joined to another speaker's takes that speaker, on its sentences and words too. */
-  joinKeepsSpeaker?: boolean;
-  /** Mod-j also joins while caps lock is on. */
-  joinWithCapsLock?: boolean;
-}
-
 type PMNode = import("prosemirror-model").Node;
 
 /** The blocks with the kept paragraph's speaker on every block, sentence and word. */
@@ -95,11 +87,10 @@ const canJoin = (start: number, end: number) => Number.isFinite(start) && Number
 
 // ── Commands ──────────────────────────────────────────────────────
 
-/** Merge current paragraph_container into the previous one (unconditional — Angular parity). */
+/** Merge current paragraph_container into the previous one (unconditional). */
 function mergeParagraphsCommand(
   state: EditorState,
-  dispatch?: (tr: Transaction) => void,
-  { joinKeepsSpeaker = false }: EditCommandOptions = {}
+  dispatch?: (tr: Transaction) => void
 ): boolean {
   const current = findAncestorOfType(state, "paragraph_container");
   if (!current) return false;
@@ -130,7 +121,8 @@ function mergeParagraphsCommand(
 
   let children: import("prosemirror-model").Node[] = [];
   current.node.forEach((child) => children.push(child));
-  if (joinKeepsSpeaker && !sameSpeaker(prevNode, current.node)) children = withSpeakerOf(prevNode, children);
+  // The joined paragraph takes the speaker of the one above, on its sentences and words too.
+  if (!sameSpeaker(prevNode, current.node)) children = withSpeakerOf(prevNode, children);
 
   tr.delete(current.pos, current.pos + current.node.nodeSize);
 
@@ -244,8 +236,7 @@ export function duplicateParagraphCommand(
  */
 export function handleBackspaceKey(
   state: EditorState,
-  dispatch?: (tr: Transaction) => void,
-  { joinKeepsSpeaker = false }: EditCommandOptions = {}
+  dispatch?: (tr: Transaction) => void
 ): boolean {
   const { selection, schema } = state;
 
@@ -441,7 +432,8 @@ export function handleBackspaceKey(
     // merge did not consume have to be carried into the replacement or they are
     // deleted along with the paragraph break.
     let finalBlocks = [...blocksBeforeMerge, finalBlock, ...blocksAfterMerge];
-    if (joinKeepsSpeaker && !sameSpeaker(prevParagraphNode, paragraphNode)) {
+    // The joined paragraph takes the speaker of the one above, on its sentences and words too.
+    if (!sameSpeaker(prevParagraphNode, paragraphNode)) {
       finalBlocks = withSpeakerOf(prevParagraphNode, finalBlocks);
     }
     const numeric = (value: unknown, fallback: number) => {
@@ -498,8 +490,7 @@ export function handleBackspaceKey(
  */
 export function handleDeleteKey(
   state: EditorState,
-  dispatch?: (tr: Transaction) => void,
-  options: EditCommandOptions = {}
+  dispatch?: (tr: Transaction) => void
 ): boolean {
   const { selection } = state;
   if (!selection.empty) return false;
@@ -514,7 +505,7 @@ export function handleDeleteKey(
   // At the end of the text there is nothing to join, and the default Delete would join blocks it must not.
   if (next === null) return true;
   const atNext = state.apply(state.tr.setSelection(TextSelection.create(state.doc, next)));
-  return handleBackspaceKey(atNext, dispatch, options);
+  return handleBackspaceKey(atNext, dispatch);
 }
 
 /**
@@ -1094,7 +1085,7 @@ function spacedAt(tr: Transaction, pos: number, text: string): string {
 
 // ── Plugin ────────────────────────────────────────────────────────
 
-export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
+export function createEditCommandsPlugin() {
   return new Plugin({
     appendTransaction: (transactions, _oldState, newState) => keepEndTimes(transactions, newState),
     props: {
@@ -1113,10 +1104,10 @@ export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
 
         const { state, dispatch } = view;
 
-        // Mod-j → merge paragraphs
-        if (isMod(event) && !event.shiftKey && (event.key === "j" || (options.joinWithCapsLock && event.key === "J"))) {
+        // Mod-j → merge paragraphs, also with caps lock on
+        if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === "j") {
           event.preventDefault();
-          return mergeParagraphsCommand(state, dispatch, options);
+          return mergeParagraphsCommand(state, dispatch);
         }
 
         // Mod-Shift-d → duplicate paragraph
@@ -1127,12 +1118,12 @@ export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
 
         // Backspace → custom sentence/paragraph merge (crosses the isolating block)
         if (!isMod(event) && !event.shiftKey && event.key === "Backspace") {
-          return handleBackspaceKey(state, dispatch, options);
+          return handleBackspaceKey(state, dispatch);
         }
 
         // Delete at the end of a sentence → join the next one to it
         if (!isMod(event) && !event.shiftKey && !event.altKey && event.key === "Delete") {
-          return handleDeleteKey(state, dispatch, options);
+          return handleDeleteKey(state, dispatch);
         }
 
         // Enter → split sentence

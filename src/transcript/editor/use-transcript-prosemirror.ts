@@ -28,7 +28,7 @@ import {
   type MediaKeymapCallbacks,
   type MediaKeymapOptions,
 } from "../plugins/media-keymap";
-import { createEditCommandsPlugin, type EditCommandOptions } from "../plugins/edit-commands";
+import { createEditCommandsPlugin } from "../plugins/edit-commands";
 import { createClipSelectionPlugin, setClipMode, getClipTimesFromSelection } from "../plugins/clip-selection";
 import { createLabelsPlugin, labelsPluginKey } from "../plugins/labels";
 import type { ITranscriptSegment } from "@speakai/shared";
@@ -49,8 +49,6 @@ export interface UseTranscriptProseMirrorParams {
   seekOnTextClick?: boolean;
   /** Shift+Tab in a start time field goes back to the control before it instead of to the end field. Default false. Read when the editor is built. */
   shiftTabLeavesTimeFields?: boolean;
-  /** What joining two paragraphs does to their speaker and spacing. Read when the editor is built. */
-  editCommandOptions?: EditCommandOptions;
   /** Which confidence levels to mark. Both off means nothing is marked. */
   confidenceBands?: ConfidenceBands;
   editorRef: React.RefObject<HTMLDivElement | null>;
@@ -86,7 +84,7 @@ export interface UseTranscriptProseMirrorParams {
  * the real chain — asserting against a hand-rebuilt copy of this array would not
  * catch a regression here.
  */
-export function createEditablePlugins(options: EditCommandOptions = {}) {
+export function createEditablePlugins() {
   return [
     history(),
     keymap({
@@ -98,7 +96,7 @@ export function createEditablePlugins(options: EditCommandOptions = {}) {
     // handleKeyDown returns true, and baseKeymap's Enter (splitBlock) would
     // otherwise shadow handleEnterKey and split into sentences instead of
     // paragraphs, saving both halves with the original timestamps.
-    createEditCommandsPlugin(options),
+    createEditCommandsPlugin(),
     keymap(baseKeymap),
   ];
 }
@@ -111,7 +109,6 @@ export function useTranscriptProseMirror({
   editable,
   seekOnTextClick = true,
   shiftTabLeavesTimeFields = false,
-  editCommandOptions,
   confidenceBands,
   editorRef,
   onPlayPause,
@@ -222,7 +219,7 @@ export function useTranscriptProseMirror({
       ];
 
       if (editable) {
-        plugins.push(...createEditablePlugins(editCommandOptions));
+        plugins.push(...createEditablePlugins());
       }
 
       // Media keymap: add if any callback is provided

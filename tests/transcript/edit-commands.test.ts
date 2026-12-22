@@ -17,7 +17,6 @@ import {
   duplicateParagraphCommand,
   handleBackspaceKey,
   handleEnterKey,
-  type EditCommandOptions,
 } from "../../src/transcript/plugins/edit-commands";
 import { extractSegmentsFromDoc } from "../../src/transcript/utils/entities";
 import {
@@ -843,8 +842,8 @@ const segment = (id: number, speakerId: string, text: string) => ({
 const segments = [segment(1, "Ana", "Stop now."), segment(2, "Ben", "We agree."), segment(3, "Ben", "Fine.")];
 
 /** Presses the key at the start of the second paragraph, through the real plugin chain. */
-function join(key: "j" | "J" | "Backspace", options?: EditCommandOptions, source = segments) {
-  let state = EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins(options) });
+function join(key: "j" | "J" | "Backspace", source = segments) {
+  let state = EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins() });
   state = setCursor(state, 1, 0);
   const before = state.doc;
   const view = {
@@ -865,17 +864,12 @@ const speakers = (saved: ReturnType<typeof extractSegmentsFromDoc>) =>
   saved.map(({ speakerId, speaker, entities }) => [speakerId, speaker?.name, entities?.map((word) => word.speakerId)]);
 
 describe("joining a paragraph to another speaker's", () => {
-  it.each(["j", "Backspace"] as const)("leaves the other sentences under their old speaker by default (%s)", (key) => {
-    const { saved, paragraphs } = join(key);
-    expect(paragraphs).toBe(1);
-    expect(saved[saved.length - 1].speakerId).toBe("Ben");
-  });
-
   it.each([
     ["j", 3],
     ["Backspace", 2],
-  ] as const)("with joinKeepsSpeaker, %s gives every sentence and word the kept speaker, in one undo", (key, sentences) => {
-    const { saved, undoRestores } = join(key, { joinKeepsSpeaker: true });
+  ] as const)("with %s gives every sentence and word the speaker of the paragraph above, in one undo", (key, sentences) => {
+    const { saved, paragraphs, undoRestores } = join(key);
+    expect(paragraphs).toBe(1);
     expect(saved).toHaveLength(sentences);
     for (const [speakerId, name, words] of speakers(saved)) {
       expect(speakerId).toBe("Ana");
@@ -889,8 +883,8 @@ describe("joining a paragraph to another speaker's", () => {
 describe("Backspace at the start of a later sentence of a paragraph", () => {
   const words = (text: string) => text.split(" ");
 
-  function pressBeforeThree(source: typeof segments, options?: EditCommandOptions) {
-    let state = EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins(options) });
+  function pressBeforeThree(source: typeof segments) {
+    let state = EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins() });
     const before = state.doc;
     before.descendants((node, pos) => {
       if (node.type.name !== "sentence" || node.textContent !== "Three.") return;
@@ -930,11 +924,8 @@ describe("Backspace at the start of a later sentence of a paragraph", () => {
 });
 
 describe("Ctrl+J with caps lock on", () => {
-  it.each([
-    [undefined, 2],
-    [{ joinWithCapsLock: true }, 1],
-  ])("with options %o leaves %i paragraphs", (options, paragraphs) => {
-    expect(join("J", options).paragraphs).toBe(paragraphs);
+  it("joins the paragraphs", () => {
+    expect(join("J").paragraphs).toBe(1);
   });
 });
 
@@ -951,7 +942,7 @@ describe("the space where Backspace joins two sentences", () => {
     ["the language has none", "はい。", "そうです。", "はい。そうです。"],
   ])("is not added when %s", (_name, first, second, joined) => {
     const plain = [segment(1, "Ana", first), segment(2, "Ben", second)].map((source) => ({ ...source, entities: undefined }));
-    expect(join("Backspace", undefined, plain).saved[0].text).toBe(joined);
+    expect(join("Backspace", plain).saved[0].text).toBe(joined);
   });
 });
 

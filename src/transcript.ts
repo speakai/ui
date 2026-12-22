@@ -44,7 +44,6 @@ export { createMediaKeymapPlugin } from "./transcript/plugins/media-keymap";
 export type { MediaKeymapCallbacks, MediaKeymapOptions } from "./transcript/plugins/media-keymap";
 
 export { createEditCommandsPlugin } from "./transcript/plugins/edit-commands";
-export type { EditCommandOptions } from "./transcript/plugins/edit-commands";
 
 export {
   createClipSelectionPlugin,
