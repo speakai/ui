@@ -13,6 +13,7 @@
 
 import { Plugin, TextSelection } from "prosemirror-state";
 import type { EditorState, Transaction } from "prosemirror-state";
+import type { Slice } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 import { validateTimestampPair, splitTextNodesWithMarks } from "../utils/entities";
 import { maxParagraphId, maxSentenceId, parseNumericId } from "../utils/ids";
@@ -986,6 +987,37 @@ export function keepEndTimes(transactions: readonly Transaction[], newState: Edi
   return fixed;
 }
 
+/** Puts text from the clipboard or a drag in as words: a pasted paragraph would come without its speaker and times. */
+function insertPlain(view: EditorView, text: string, tr: Transaction = view.state.tr, at?: number): void {
+  const words = text.replace(/\s+/g, " ");
+  if (words.trim() === "") return;
+  view.dispatch(tr.insertText(words, ...(at === undefined ? [] : [at])).scrollIntoView());
+}
+
+const isGap = (letter: string) => letter === "" || /\s/.test(letter);
+
+/** After a word is taken out at `pos`, leaves one space where there are two, and none at an edge of the sentence. */
+function tidySpaceAt(tr: Transaction, pos: number): void {
+  const $pos = tr.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return;
+  const text = $pos.parent.textContent;
+  const [before, after] = [text.charAt($pos.parentOffset - 1), text.charAt($pos.parentOffset)];
+  if (!isGap(before) || !isGap(after) || (before === "" && after === "")) return;
+  if (after !== "") tr.delete(pos, pos + 1);
+  else tr.delete(pos - 1, pos);
+}
+
+/** The dragged words with a space on each side where the text there has none. */
+function spacedAt(tr: Transaction, pos: number, text: string): string {
+  const words = text.replace(/\s+/g, " ").trim();
+  const $pos = tr.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return words;
+  const all = $pos.parent.textContent;
+  const [before, after] = [all.charAt($pos.parentOffset - 1), all.charAt($pos.parentOffset)];
+  const needs = (letter: string) => !isGap(letter) && !NO_SPACE_SCRIPT.test(letter + words);
+  return `${needs(before) ? " " : ""}${words}${needs(after) && /[\p{L}\p{N}]/u.test(after) ? " " : ""}`;
+}
+
 // ── Plugin ────────────────────────────────────────────────────────
 
 export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
@@ -1026,6 +1058,30 @@ export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
         }
 
         return false;
+      },
+      handlePaste(view: EditorView, event: ClipboardEvent, slice: Slice) {
+        if (!view.editable) return false;
+        const text = event.clipboardData?.getData("text/plain") || slice.content.textBetween(0, slice.content.size, "\n", " ");
+        insertPlain(view, text);
+        return true;
+      },
+      handleDrop(view: EditorView, event: DragEvent, slice: Slice, moved: boolean) {
+        if (!view.editable) return false;
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        if (at === undefined) return true;
+        const text = slice.content.size > 0
+          ? slice.content.textBetween(0, slice.content.size, " ", " ")
+          : (event.dataTransfer?.getData("text/plain") ?? "");
+        if (text.trim() === "") return true;
+        const tr = view.state.tr;
+        if (moved && !view.state.selection.empty) {
+          const { from } = view.state.selection;
+          tr.deleteSelection();
+          tidySpaceAt(tr, tr.mapping.map(from));
+        }
+        const pos = tr.mapping.map(at);
+        insertPlain(view, spacedAt(tr, pos, text), tr, pos);
+        return true;
       },
     },
   });

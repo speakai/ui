@@ -5,10 +5,10 @@
  * Commands: (state, dispatch?) → boolean
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { EditorState, TextSelection } from "prosemirror-state";
 import type { Transaction } from "prosemirror-state";
-import type { EditorView } from "prosemirror-view";
+import { EditorView } from "prosemirror-view";
 import { undo } from "prosemirror-history";
 import { transcriptSchema as schema } from "../../src/transcript/schema";
 import { buildDocFromSegments } from "../../src/transcript";
@@ -1013,5 +1013,41 @@ describe("Enter inside a word", () => {
     expect(range(first.entities!.at(-1)!.instances as never)).toEqual([4, middle]);
     expect(range(second.entities![0].instances as never)).toEqual([middle, 5]);
     expect([state.doc.child(0).attrs.end, state.doc.child(1).attrs.start]).toEqual([middle, middle]);
+  });
+});
+
+describe("pasting and dropping", () => {
+  let view: EditorView | undefined;
+  afterEach(() => view?.destroy());
+  const open = () => {
+    view = new EditorView(document.createElement("div"), { state: editable(danaSentences()) });
+    return view;
+  };
+  const shape = (view: EditorView) => ({
+    texts: paragraphTexts(view.state),
+    saved: extractSegmentsFromDoc(view.state.doc).map(({ speakerId, text, instances: [time] }) => [speakerId, text, time.startInSec, time.endInSec]),
+  });
+
+  it("keeps the words of two pasted paragraphs apart, and adds no paragraph", () => {
+    const view = open();
+    view.dispatch(view.state.tr.setSelection(placeCursor(view.state, "Three third here", 16).selection));
+    view.pasteHTML("<p>line one</p><p>line two</p>", new Event("paste") as ClipboardEvent);
+    expect(shape(view)).toEqual({
+      texts: [["Dana", ["One first here", "Two second here", "Three third hereline one line two"]]],
+      saved: [["Dana", "One first here", 0, 3], ["Dana", "Two second here", 3, 6], ["Dana", "Three third hereline one line two", 6, 9]],
+    });
+  });
+
+  it.each([
+    ["before the space", "Two second here", 3],
+    ["after the space", "Two second here", 4],
+  ])("leaves one space on each side of a dragged word, at the old and the new place, dropped %s", (_name, text, offset) => {
+    const view = open();
+    view.dispatch(view.state.tr.setSelection(placeCursor(view.state, "One first here", 4, "One first here", 9).selection));
+    const target = placeCursor(view.state, text, offset).selection.from;
+    view.posAtCoords = () => ({ pos: target, inside: -1 });
+    const slice = view.state.selection.content();
+    view.someProp("handleDrop", (handle) => handle(view, new Event("drop") as DragEvent, slice, true));
+    expect(paragraphTexts(view.state)).toEqual([["Dana", ["One here", "Two first second here", "Three third here"]]]);
   });
 });
