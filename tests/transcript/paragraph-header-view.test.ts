@@ -389,18 +389,18 @@ describe("ParagraphHeaderNodeView", () => {
     });
   });
 
-  it.each([[undefined, true], [true, false]])("Shift+Tab in the start field, shiftTabLeavesTimeFields %s: goes to the end field is %s", (shiftTabLeavesTimeFields, goesToEnd) => {
+  it("Shift+Tab in the start field goes back to the control before it, not to the end field", () => {
     mount = document.createElement("div");
     document.body.appendChild(mount);
     view = new EditorView(mount, {
       state: EditorState.create({ doc: buildTestDoc() }),
-      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true, { shiftTabLeavesTimeFields }),
+      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true),
     });
     const [start, end] = mount.querySelectorAll<HTMLInputElement>(".time-input");
     start.focus();
     const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, cancelable: true });
     start.dispatchEvent(event);
-    expect([event.defaultPrevented, document.activeElement === end]).toEqual([goesToEnd, goesToEnd]);
+    expect([event.defaultPrevented, document.activeElement === end]).toEqual([false, false]);
   });
 
   it("stores a typed time on leaving both fields, not on going from one to the other", () => {

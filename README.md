@@ -2219,7 +2219,6 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 | `mediaKeymapOptions.altArrowKeys` | `boolean` | `false` | Alt+Left/Right jump, Alt+Down/Up change speed |
 | `mediaKeymapOptions.jumpBackOnModJ` | `boolean` | `true` | Set `false` so Ctrl/Cmd+J only joins paragraphs |
 | `savedParagraphs` | `{ sentences: { id: number }[] }[]` | none | Rebuilds these paragraphs instead of grouping by speaker, pause and length. Keep its identity stable. `buildDocFromSegments(segments, { paragraphs })` takes the same list |
-| `shiftTabLeavesTimeFields` | `boolean` | `false` | Shift+Tab in a start time field goes back to the control before it. Without it the keyboard cannot leave the two time fields backwards |
 | `seekOnTextClick` | `boolean` | `true` | Set `false` so a click on the text only places the cursor. A play button then shows in the paragraph header while editing |
 
 The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.

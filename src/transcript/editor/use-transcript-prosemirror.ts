@@ -47,8 +47,6 @@ export interface UseTranscriptProseMirrorParams {
   editable: boolean;
   /** False lets a click on the text only place the cursor; a play button then shows beside the time fields while editing. Default true. Read when the editor is built. */
   seekOnTextClick?: boolean;
-  /** Shift+Tab in a start time field goes back to the control before it instead of to the end field. Default false. Read when the editor is built. */
-  shiftTabLeavesTimeFields?: boolean;
   /** Which confidence levels to mark. Both off means nothing is marked. */
   confidenceBands?: ConfidenceBands;
   editorRef: React.RefObject<HTMLDivElement | null>;
@@ -108,7 +106,6 @@ export function useTranscriptProseMirror({
   onSeek,
   editable,
   seekOnTextClick = true,
-  shiftTabLeavesTimeFields = false,
   confidenceBands,
   editorRef,
   onPlayPause,
@@ -269,7 +266,7 @@ export function useTranscriptProseMirror({
         onParagraphDeleted: onParagraphDeletedRef.current
           ? () => onParagraphDeletedRef.current?.()
           : undefined,
-      }), editable, { playButtonWhileEditing: !seekOnTextClick, shiftTabLeavesTimeFields });
+      }), editable, { playButtonWhileEditing: !seekOnTextClick });
 
       const viewConfig: DirectEditorProps = {
         state,

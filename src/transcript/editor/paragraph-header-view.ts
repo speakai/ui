@@ -12,8 +12,6 @@ import { speakerDisplayName, speakerHue } from "../utils/speaker";
 export interface ParagraphHeaderOptions {
   /** Show the play button beside the time fields in edit mode too. Default false. */
   playButtonWhileEditing?: boolean;
-  /** Shift+Tab in the start field goes back to the control before it. Without this it goes to the end field, so the keyboard cannot leave the two fields backwards. Default false. */
-  shiftTabLeavesTimeFields?: boolean;
 }
 
 export interface ParagraphHeaderCallbacks {
@@ -383,7 +381,8 @@ export class ParagraphHeaderNodeView implements NodeView {
     endInput.addEventListener("focus", onFocus);
 
     startInput.addEventListener("keydown", (e: KeyboardEvent) => {
-      if (e.key === "Tab" && e.shiftKey && this.options.shiftTabLeavesTimeFields) return;
+      // Shift+Tab goes back to the control before the fields, so the keyboard can leave them backwards.
+      if (e.key === "Tab" && e.shiftKey) return;
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
         endInput.focus();
