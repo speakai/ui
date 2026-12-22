@@ -12,8 +12,6 @@ import { speakerDisplayName, speakerHue } from "../utils/speaker";
 export interface ParagraphHeaderOptions {
   /** Show the play button beside the time fields in edit mode too. Default false. */
   playButtonWhileEditing?: boolean;
-  /** A new time moves every sentence in proportion, and an unchanged field changes nothing. Without this the first sentence takes the whole time. Default false. */
-  timesMoveWholeParagraph?: boolean;
   /** Shift+Tab in the start field goes back to the control before it. Without this it goes to the end field, so the keyboard cannot leave the two fields backwards. Default false. */
   shiftTabLeavesTimeFields?: boolean;
   /** Store a typed time as soon as the focus leaves both fields. Without this it waits 100 ms, and the time is lost when the paragraph is drawn again in that time. Default false. */
@@ -536,27 +534,16 @@ export class ParagraphHeaderNodeView implements NodeView {
       return false;
     }
 
+    const { start, end } = this.node.attrs;
+    // The fields round to milliseconds, so an unedited one must not replace the exact time
+    const keepExact = (old: unknown, typed: number) =>
+      formatTimecode(Number(old) || 0) === formatTimecode(typed) ? Number(old) || 0 : typed;
+    const newStart = keepExact(start, startInSec);
+    const newEnd = keepExact(end, endInSec);
+    if (newStart === (Number(start) || 0) && newEnd === (Number(end) || 0)) return true;
+    // A new time moves every sentence and word of the paragraph in proportion
     const tr = this.view.state.tr;
-    if (this.options.timesMoveWholeParagraph) {
-      const { start, end } = this.node.attrs;
-      // The fields round to milliseconds, so an unedited one must not replace the exact time
-      const keepExact = (old: unknown, typed: number) =>
-        formatTimecode(Number(old) || 0) === formatTimecode(typed) ? Number(old) || 0 : typed;
-      const newStart = keepExact(start, startInSec);
-      const newEnd = keepExact(end, endInSec);
-      if (newStart === (Number(start) || 0) && newEnd === (Number(end) || 0)) return true;
-      this.retimeParagraph(tr, containerPos, newStart, newEnd);
-    } else {
-      // Undo groups edits by the first and last step, so the paragraph goes between its block and the sentences
-      this.setBlockTime(tr, blockPos, blockNode, startInSec, endInSec);
-      tr.setNodeMarkup(containerPos, null, {
-        ...this.node.attrs,
-        start: startInSec,
-        end: endInSec,
-      });
-      this.retimeSentences(tr, blockPos, blockNode, startInSec, endInSec);
-    }
-
+    this.retimeParagraph(tr, containerPos, newStart, newEnd);
     this.view.dispatch(tr);
     return true;
   }
@@ -581,9 +568,10 @@ export class ParagraphHeaderNodeView implements NodeView {
       const blockStart = place(from, index);
       const blockEnd = place(to, index + 1);
       this.setBlockTime(tr, blockPos, node, blockStart, blockEnd);
+      // Undo groups edits by the first and last step, so the paragraph goes between its first block and the sentences
+      if (index === 0) tr.setNodeMarkup(containerPos, null, { ...this.node.attrs, start, end });
       this.retimeSentences(tr, blockPos, node, blockStart, blockEnd);
     });
-    tr.setNodeMarkup(containerPos, null, { ...this.node.attrs, start, end });
   }
 
   private setBlockTime(tr: Transaction, blockPos: number, blockNode: PMNode, startInSec: number, endInSec: number): void {

@@ -12,7 +12,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { EditorView } from "prosemirror-view";
 import { EditorState } from "prosemirror-state";
-import { history, undo } from "prosemirror-history";
+import { history, undo, undoDepth } from "prosemirror-history";
+import { spokenSentence } from "./helpers";
 import { buildDocFromSegments, extractSegmentsFromDoc, transcriptSchema } from "../../src/transcript";
 import { applyPendingTimes, createTranscriptNodeViews, ParagraphHeaderNodeView } from "../../src/transcript/editor/paragraph-header-view";
 
@@ -299,12 +300,12 @@ describe("ParagraphHeaderNodeView", () => {
       entities: [{ text: `S${id}`, instances: { startInSec, endInSec } }],
     });
 
-    function retime(source: ReturnType<typeof sentence>[], values: [string?, string?], timesMoveWholeParagraph?: boolean) {
+    function retime(source: ReturnType<typeof sentence>[], values: [string?, string?]) {
       mount = document.createElement("div");
       document.body.appendChild(mount);
       view = new EditorView(mount, {
         state: EditorState.create({ doc: buildDocFromSegments(source), plugins: [history()] }),
-        nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true, { timesMoveWholeParagraph }),
+        nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true),
       });
       const before = view.state.doc;
       const inputs = mount.querySelectorAll<HTMLInputElement>(".time-input");
@@ -327,8 +328,8 @@ describe("ParagraphHeaderNodeView", () => {
     }
     const three = [sentence(1, 10, 12), sentence(2, 12, 16), sentence(3, 17, 20)];
 
-    it("moves every sentence and word in proportion with timesMoveWholeParagraph, in one undo", () => {
-      const result = retime(three, ["00:20", "00:40"], true);
+    it("moves every sentence and word in proportion, in one undo", () => {
+      const result = retime(three, ["00:20", "00:40"]);
       expect(result.sentences).toEqual([[20, 24], [24, 32], [34, 40]]);
       expect(result.words).toEqual([[20, 24], [24, 32], [34, 40]]);
       expect(result.paragraph).toEqual([20, 40]);
@@ -336,16 +337,12 @@ describe("ParagraphHeaderNodeView", () => {
     });
 
     it("changes nothing when a field is left as it was, also when the exact time has more digits than shown", () => {
-      expect(retime([sentence(1, 10.12345, 12), sentence(2, 12, 20.98765)], [], true).isSame).toBe(true);
+      expect(retime([sentence(1, 10.12345, 12), sentence(2, 12, 20.98765)], []).isSame).toBe(true);
     });
 
     it("shares the new time evenly when the old one has no length", () => {
-      const result = retime([sentence(1, 5, 5), sentence(2, 5, 5)], ["00:10", "00:20"], true);
+      const result = retime([sentence(1, 5, 5), sentence(2, 5, 5)], ["00:10", "00:20"]);
       expect(result.sentences).toEqual([[10, 15], [15, 20]]);
-    });
-
-    it("without the option gives the whole time to the first sentence, also when nothing was typed", () => {
-      expect(retime(three, []).sentences).toEqual([[10, 20], [12, 16], [17, 20]]);
     });
 
     it("stays out of the undo of an edit made right after it at the end of the paragraph", () => {
@@ -728,5 +725,55 @@ describe("ParagraphHeaderNodeView", () => {
       expect(wordMark!.attrs.startInSec).toBeCloseTo(1.0, 5);
       expect(wordMark!.attrs.endInSec).toBeCloseTo(2.0, 5);
     });
+  });
+});
+
+// ── Customer bugs, with the paragraph view as the web app gets it ──
+
+describe("leaving a paragraph time field", () => {
+  let view: EditorView;
+  let mount: HTMLDivElement;
+  afterEach(() => {
+    view.destroy();
+    mount.remove();
+    vi.useRealTimers();
+  });
+
+  function open() {
+    mount = document.createElement("div");
+    document.body.appendChild(mount);
+    const source = [
+      spokenSentence(1, "Dana", "Two words", 2),
+      spokenSentence(2, "Dana", "Two more", 4),
+      spokenSentence(3, "Dana", "Two last", 6),
+    ];
+    view = new EditorView(mount, {
+      state: EditorState.create({ doc: buildDocFromSegments(source), plugins: [history()] }),
+      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true),
+    });
+    return mount.querySelectorAll<HTMLInputElement>(".time-input");
+  }
+  const sentences = () => extractSegmentsFromDoc(view.state.doc).map(({ instances: [time] }) => [time.startInSec, time.endInSec]);
+
+  it("changes nothing when nothing was typed: no new times, no undo step", () => {
+    const [, end] = open();
+    const before = view.state.doc;
+    vi.useFakeTimers();
+    end.focus();
+    end.blur();
+    vi.advanceTimersByTime(150);
+    expect(sentences()).toEqual([[2, 4], [4, 6], [6, 8]]);
+    expect(view.state.doc).toBe(before);
+    expect(undoDepth(view.state)).toBe(0);
+  });
+
+  it("moves every sentence in proportion when a time was really changed", () => {
+    const [start, end] = open();
+    vi.useFakeTimers();
+    end.focus();
+    [start.value, end.value] = ["00:04", "00:16"];
+    end.blur();
+    vi.advanceTimersByTime(150);
+    expect(sentences()).toEqual([[4, 8], [8, 12], [12, 16]]);
   });
 });

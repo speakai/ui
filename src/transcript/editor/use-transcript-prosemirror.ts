@@ -47,8 +47,6 @@ export interface UseTranscriptProseMirrorParams {
   editable: boolean;
   /** False lets a click on the text only place the cursor; a play button then shows beside the time fields while editing. Default true. Read when the editor is built. */
   seekOnTextClick?: boolean;
-  /** A new paragraph time moves every sentence in proportion instead of only the first one. Default false. Read when the editor is built. */
-  timesMoveWholeParagraph?: boolean;
   /** Shift+Tab in a start time field goes back to the control before it instead of to the end field. Default false. Read when the editor is built. */
   shiftTabLeavesTimeFields?: boolean;
   /** Store a typed paragraph time as soon as the focus leaves the time fields instead of 100 ms later. Default false. Read when the editor is built. */
@@ -114,7 +112,6 @@ export function useTranscriptProseMirror({
   onSeek,
   editable,
   seekOnTextClick = true,
-  timesMoveWholeParagraph = false,
   shiftTabLeavesTimeFields = false,
   storeTimesOnBlur = false,
   editCommandOptions,
@@ -278,7 +275,7 @@ export function useTranscriptProseMirror({
         onParagraphDeleted: onParagraphDeletedRef.current
           ? () => onParagraphDeletedRef.current?.()
           : undefined,
-      }), editable, { playButtonWhileEditing: !seekOnTextClick, timesMoveWholeParagraph, shiftTabLeavesTimeFields, storeTimesOnBlur });
+      }), editable, { playButtonWhileEditing: !seekOnTextClick, shiftTabLeavesTimeFields, storeTimesOnBlur });
 
       const viewConfig: DirectEditorProps = {
         state,

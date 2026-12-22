@@ -2222,7 +2222,6 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 | `editCommandOptions.joinKeepsSpeaker` | `boolean` | `false` | A paragraph joined to another speaker's takes that speaker, on its sentences and words too |
 | `editCommandOptions.joinAddsSpace` | `boolean` | `false` | Backspace puts a space between the two joined sentences |
 | `editCommandOptions.joinWithCapsLock` | `boolean` | `false` | Ctrl/Cmd+J also joins while caps lock is on |
-| `timesMoveWholeParagraph` | `boolean` | `false` | A new paragraph time moves every sentence and word in proportion, and leaving a time field unchanged changes nothing. Without it the first sentence takes the whole time |
 | `shiftTabLeavesTimeFields` | `boolean` | `false` | Shift+Tab in a start time field goes back to the control before it. Without it the keyboard cannot leave the two time fields backwards |
 | `storeTimesOnBlur` | `boolean` | `false` | Stores a typed paragraph time as soon as the focus leaves both time fields. Without it that happens 100 ms later, and the time is lost when the paragraph is drawn again in between |
 | `seekOnTextClick` | `boolean` | `true` | Set `false` so a click on the text only places the cursor. A play button then shows in the paragraph header while editing |
