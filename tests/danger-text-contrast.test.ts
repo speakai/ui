@@ -47,16 +47,16 @@ function ratio(a: [number, number, number], b: [number, number, number]) {
 
 const contrast = (a: string, b: string) => ratio(toRgb(a), toRgb(b));
 
-describe("transcript-container--clear-times", () => {
+describe("the paragraph time fields", () => {
   const transcriptCss = readFileSync(resolve(dirname(CSS_FILE), "transcript.css"), "utf-8");
 
   /** Contrast of the focus ring and the refused-time message against the page, as the browser computes them. */
-  function timeFieldContrast(block: ":root" | ".dark", containerClass: string) {
+  function timeFieldContrast(block: ":root" | ".dark") {
     const t = { ...tokens(":root"), ...tokens(block) };
     const style = document.createElement("style");
     style.textContent = `:root { ${Object.entries(t).map(([name, value]) => `${name}: ${value};`).join(" ")} } ${transcriptCss}`;
     document.head.replaceChildren(style);
-    document.body.innerHTML = `<div class="transcript-container ${containerClass}"><input class="time-input"><div class="time-editor-error"></div></div>`;
+    document.body.innerHTML = `<div class="transcript-container"><input class="time-input"><div class="time-editor-error"></div></div>`;
     const input = document.querySelector("input")!;
     input.focus();
     const page = toRgb(t["--color-background"]);
@@ -70,14 +70,9 @@ describe("transcript-container--clear-times", () => {
     return { ring: ratio(ring, page), error: ratio(error, page) };
   }
 
-  it.each([
-    [":root", "transcript-container--clear-times", true],
-    [".dark", "transcript-container--clear-times", true],
-    [":root", "", false],
-    [".dark", "", false],
-  ] as const)("%s with class '%s': ring at least 3:1 and message at least 4.5:1 is %s", (block, containerClass, isClear) => {
-    const { ring, error } = timeFieldContrast(block, containerClass);
-    expect([ring >= 3, error >= 4.5]).toEqual([isClear, isClear]);
+  it.each([":root", ".dark"] as const)("in %s have a focus ring of at least 3:1 and a refused-time message of at least 4.5:1", (block) => {
+    const { ring, error } = timeFieldContrast(block);
+    expect([ring >= 3, error >= 4.5]).toEqual([true, true]);
   });
 });
 

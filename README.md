@@ -2223,14 +2223,13 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 
 The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.
 
-Two classes beside `transcript-container` change the look, and are off until you add them:
+One class beside `transcript-container` changes the look, and is off until you add it:
 
 | Class | What it does |
 |------|---------|
-| `transcript-container--clear-times` | Gives the time fields a full-strength focus ring (at least 3:1) and the refused-time message the danger text color (at least 4.5:1), in both themes |
 | `transcript-container--no-active-bar` | Leaves out the 2 px bar at the start of the sentence being played, which looks like a second text cursor. The tint and the marked word stay |
 
-A time field stores its time as soon as the focus leaves both time fields. Call `applyPendingTimes(view)` before you read the document to save it while a field may still have the focus, such as for a save key pressed in it. It returns `false` when a field holds a time that cannot be stored.
+The time fields have a focus ring of at least 3:1 and show a refused time in the danger text color, at least 4.5:1, in both themes. A time field stores its time as soon as the focus leaves both time fields. Call `applyPendingTimes(view)` before you read the document to save it while a field may still have the focus, such as for a save key pressed in it. It returns `false` when a field holds a time that cannot be stored.
 
 `extractSegmentsFromDoc(doc, options)` has three options, all off by default:
 

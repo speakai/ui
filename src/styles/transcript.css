@@ -444,17 +444,18 @@
   transition: border-color 150ms;
 }
 
+/* A focus ring of at least 3:1 and an error of at least 4.5:1, in both themes */
 .time-input:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  box-shadow: 0 0 0 2px var(--color-ring);
 }
 
 .time-input.time-input-error {
-  border-color: var(--color-danger, var(--color-destructive));
+  border-color: var(--color-danger-text);
 }
 
 .time-input.time-input-error:focus {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-danger, var(--color-destructive)) 20%, transparent);
+  box-shadow: 0 0 0 2px var(--color-danger-text);
 }
 
 @media (max-width: 639px) {
@@ -476,32 +477,14 @@
   left: 0;
   z-index: 30; /* renders above the next paragraph's header */
   background: var(--color-background, white);
-  color: var(--color-danger, var(--color-destructive));
-  border: 1px solid var(--color-danger, var(--color-destructive));
+  color: var(--color-danger-text);
+  border: 1px solid var(--color-danger-text);
   border-radius: 4px;
   padding: 4px 8px;
   font-size: 11px;
   white-space: normal;
   max-width: 240px;
   pointer-events: none;
-}
-
-/* Opt-in: a focus ring of at least 3:1 and an error of at least 4.5:1, in both themes */
-.transcript-container--clear-times .time-input:focus {
-  box-shadow: 0 0 0 2px var(--color-ring);
-}
-
-.transcript-container--clear-times .time-input.time-input-error {
-  border-color: var(--color-danger-text);
-}
-
-.transcript-container--clear-times .time-input.time-input-error:focus {
-  box-shadow: 0 0 0 2px var(--color-danger-text);
-}
-
-.transcript-container--clear-times .time-editor-error {
-  color: var(--color-danger-text);
-  border-color: var(--color-danger-text);
 }
 
 .transcript-delete-btn {
