@@ -790,3 +790,37 @@ describe("leaving a paragraph time field", () => {
     expect(sentences().at(-1)![1]).toBe(12);
   });
 });
+
+describe("the header parts an editor builds on", () => {
+  /** Reads the protected fields as an editor that extends the view does; a renamed field fails here. */
+  class ExtendedHeader extends ParagraphHeaderNodeView {
+    parts() {
+      return {
+        ".transcript-paragraph-name": this.nameEl,
+        ".transcript-paragraph-avatar": this.avatarEl,
+        ".transcript-paragraph-play": this.playButton,
+        ".transcript-delete-btn": this.deleteButton,
+        ".time-separator": this.timeSeparator,
+        ".time-input": [this.startInput, this.endInput],
+      };
+    }
+  }
+
+  it("are fields that hold the elements with the class names editors look for", () => {
+    const mount = document.createElement("div");
+    document.body.appendChild(mount);
+    let header: ExtendedHeader | undefined;
+    const view = new EditorView(mount, {
+      state: EditorState.create({ doc: buildDocFromSegments([spokenSentence(1, "Dana", "One first here", 0)]) }),
+      nodeViews: {
+        paragraph_container: (node, view, getPos) =>
+          (header = new ExtendedHeader(node, view, getPos, () => ({ onSeek: vi.fn() }), true, { playButtonWhileEditing: true })),
+      },
+    });
+    for (const [selector, parts] of Object.entries(header!.parts())) {
+      expect([...view.dom.querySelectorAll(selector)], selector).toEqual([parts].flat());
+    }
+    view.destroy();
+    mount.remove();
+  });
+});

@@ -122,14 +122,22 @@ export class ParagraphHeaderNodeView implements NodeView {
   private view: EditorView;
   private getPos: () => number | undefined;
   private isEditing: boolean;
-  private nameEl!: HTMLSpanElement;
-  private avatarEl!: HTMLSpanElement;
-  private timeBtn?: HTMLButtonElement;
+  /*
+   * The header parts an editor may build on, so a rename here fails to compile there instead of a class name
+   * silently matching nothing. Each holds its class: `.transcript-paragraph-name`, `.transcript-paragraph-avatar`,
+   * `.transcript-paragraph-play`, `.time-input`, `.time-separator` and `.transcript-delete-btn`.
+   */
+  protected nameEl!: HTMLSpanElement;
+  protected avatarEl!: HTMLSpanElement;
+  /** Only while reading, or while editing with `playButtonWhileEditing`. */
+  protected playButton?: HTMLButtonElement;
+  /** The time fields, delete button and separator exist only while editing. */
+  protected startInput!: HTMLInputElement;
+  protected endInput!: HTMLInputElement;
+  protected timeSeparator!: HTMLSpanElement;
+  protected deleteButton!: HTMLButtonElement;
   private timeEditor!: HTMLDivElement;
-  private startInput!: HTMLInputElement;
-  private endInput!: HTMLInputElement;
   private errorEl!: HTMLDivElement;
-  private deleteBtn!: HTMLButtonElement;
   /** True while the user is mid-edit in the timestamp inputs. */
   private isEditingTimestamp = false;
   /** Timer id for the 5-second error auto-hide. */
@@ -316,7 +324,7 @@ export class ParagraphHeaderNodeView implements NodeView {
     const timeBtn = document.createElement("button");
     timeBtn.type = "button";
     timeBtn.className = "transcript-paragraph-play";
-    this.timeBtn = timeBtn;
+    this.playButton = timeBtn;
     timeBtn.addEventListener("mousedown", (e) => e.preventDefault());
     timeBtn.addEventListener("click", (event) => {
       event.preventDefault();
@@ -347,6 +355,7 @@ export class ParagraphHeaderNodeView implements NodeView {
     const separator = document.createElement("span");
     separator.className = "time-separator";
     separator.textContent = " \u2013 "; // en-dash
+    this.timeSeparator = separator;
 
     const endInput = document.createElement("input");
     endInput.type = "text";
@@ -420,7 +429,7 @@ export class ParagraphHeaderNodeView implements NodeView {
       event.stopPropagation();
       this.deleteParagraph();
     });
-    this.deleteBtn = deleteBtn;
+    this.deleteButton = deleteBtn;
 
     speakerSection.appendChild(timeEditor);
     speakerSection.appendChild(deleteBtn);
@@ -766,17 +775,17 @@ export class ParagraphHeaderNodeView implements NodeView {
 
   /** Icon and time, or the icon alone in edit mode, where the time fields already show the time. */
   private renderPlayButton(node: PMNode) {
-    if (!this.timeBtn) return;
+    if (!this.playButton) return;
     const start = Number(node.attrs?.start ?? 0) || 0;
     const formatted = formatClock(start);
-    this.timeBtn.setAttribute("data-start", String(start));
-    this.timeBtn.setAttribute("aria-label", `Play from ${formatted}`);
-    this.timeBtn.replaceChildren(svgFromLiteral(PLAY_SVG));
+    this.playButton.setAttribute("data-start", String(start));
+    this.playButton.setAttribute("aria-label", `Play from ${formatted}`);
+    this.playButton.replaceChildren(svgFromLiteral(PLAY_SVG));
     if (this.isEditing) return;
     const timeSpan = document.createElement("span");
     timeSpan.className = "transcript-paragraph-play-time";
     timeSpan.textContent = formatted;
-    this.timeBtn.appendChild(timeSpan);
+    this.playButton.appendChild(timeSpan);
   }
 
   /**
