@@ -168,7 +168,7 @@ The barrel import (`from "@speakai/ui"`) still works for backward compatibility.
 | `@speakai/ui/time-picker` | TimePicker |
 | `@speakai/ui/toast` | ToastContainer, ToastProvider, useToast |
 | `@speakai/ui/tooltip` | Tooltip |
-| `@speakai/ui/transcript` | transcriptSchema, the document builder (`buildDocFromSegments`), paragraph headers and the ProseMirror plugins (highlight, find-replace, clip selection, context menu, labels, confidence, comments); needs `prosemirror-model`, `-state`, `-view` and `@speakai/ui/transcript.css` |
+| `@speakai/ui/transcript` | transcriptSchema, the document builder (`buildDocFromSegments`), paragraph headers, `ConfidenceMenu` and the ProseMirror plugins (highlight, find-replace, clip selection, context menu, labels, confidence, comments); needs `prosemirror-model`, `-state`, `-view` and `@speakai/ui/transcript.css` |
 | `@speakai/ui/transcript-editor` | The editing hook `useTranscriptProseMirror` and its plugin set `createEditablePlugins`; needs every `prosemirror-*` peer |
 | `@speakai/ui/transcript-utils` | Transcript helpers with no ProseMirror dependency: speaker names and colors, confidence levels, paragraph grouping, time formatting, copy as text or HTML |
 
@@ -2238,6 +2238,14 @@ The time fields have a focus ring of at least 3:1 and show a refused time in the
 | `includeFeedback` | Also returns each sentence's `feedback` remark |
 | `keepEmptySpeaker` | Returns an unnamed speaker as `""` instead of `"0"` |
 | `keepEmptyParagraphs` | Returns a paragraph whose text was all removed as one empty sentence instead of leaving it out |
+
+`ConfidenceMenu` lets the reader choose which confidence levels are marked. It renders only the content, so put it in your own popover beside your own button. Text is English unless you pass `labels`:
+
+```tsx
+import { ConfidenceMenu } from "@speakai/ui/transcript";
+
+<ConfidenceMenu bands={bands} onBandsChange={setBands} counts={{ measured: 43, low: 25, veryLow: 13 }} />
+```
 
 Pages that show a transcript without the editor can import the plain helpers from `@speakai/ui/transcript-utils`, which does not load ProseMirror.
 

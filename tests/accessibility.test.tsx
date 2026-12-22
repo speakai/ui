@@ -26,6 +26,7 @@ import { MoreButton } from "../src/components/DropdownMenu";
 import { OTPInput } from "../src/components/OTPInput";
 import { Popover } from "../src/components/Popover";
 import { Tooltip } from "../src/components/Tooltip";
+import { ConfidenceMenu } from "../src/components/ConfidenceMenu";
 
 expect.extend(toHaveNoViolations);
 
@@ -38,6 +39,7 @@ const IN_PLACE: Array<[string, ReactElement]> = [
   ["Button (loading)", <Button isLoading>Save</Button>],
   ["Button (disabled)", <Button disabled>Disabled</Button>],
   ["Card", <Card>Content</Card>],
+  ["ConfidenceMenu", <ConfidenceMenu bands={{ low: true, veryLow: false }} onBandsChange={noop} />],
   ["Badge", <Badge>Active</Badge>],
   ["StatusBadge", <StatusBadge status="active" />],
   ["Input", <div><label htmlFor="name">Name</label><Input id="name" placeholder="Enter name" /></div>],

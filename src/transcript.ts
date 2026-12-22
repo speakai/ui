@@ -107,4 +107,7 @@ export type { CommentAnchorRange, CommentAnchorsState } from "./transcript/edito
 
 export { applySpeakerRename } from "./transcript/editor/apply-speaker-rename";
 
+export { ConfidenceMenu } from "./components/ConfidenceMenu";
+export type { ConfidenceMenuLabels, ConfidenceMenuProps } from "./components/ConfidenceMenu";
+
 export * from "./transcript-utils";
