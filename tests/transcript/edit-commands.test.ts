@@ -438,14 +438,13 @@ describe("handleEnterKey", () => {
     expect(result).toBe(false);
   });
 
-  it("W3 Enter abort — aborts when validateTimestampPair fails for computed splitTime", () => {
-    // Use startInSec === endInSec === 0 so any splitTime calculation yields an invalid pair.
+  it("W3 Enter abort — claims the key and changes nothing when the sentence ends before it starts", () => {
     const state = makeEditorState([
       {
         text: "Hello world",
         speakerId: "spk1",
-        startInSec: 0,
-        endInSec: 0,
+        startInSec: 5,
+        endInSec: 3,
       },
     ]);
     const stateWithCursor = setCursor(state, 0, 5);
@@ -453,7 +452,8 @@ describe("handleEnterKey", () => {
     const dispatch = vi.fn();
     const result = handleEnterKey(stateWithCursor, dispatch);
 
-    expect(result).toBe(false);
+    // True so the default Enter does not split the sentence inside its block instead.
+    expect(result).toBe(true);
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
@@ -1048,5 +1048,20 @@ describe("pasting and dropping", () => {
     const slice = view.state.selection.content();
     view.someProp("handleDrop", (handle) => handle(view, new Event("drop") as DragEvent, slice, true));
     expect(paragraphTexts(view.state)).toEqual([["Dana", ["One here", "Two first second here", "Three third here"]]]);
+  });
+});
+
+describe("Enter in a sentence whose start and end are equal", () => {
+  it("splits it into two paragraphs that keep that time", () => {
+    const sentence = spokenSentence(1, "Dana", "same time here", 2);
+    sentence.instances[0].endInSec = 2;
+    for (const word of sentence.entities) word.instances = { startInSec: 2, endInSec: 2 };
+    const start = placeCursor(editable([sentence]), "same time here", 5);
+    const { state } = pressKey(start, "Enter");
+    expect(paragraphTexts(state)).toEqual([["Dana", ["same "]], ["Dana", ["time here"]]]);
+    expect(extractSegmentsFromDoc(state.doc).map(({ text, instances: [time] }) => [text, time.startInSec, time.endInSec])).toEqual([
+      ["same", 2, 2],
+      ["time here", 2, 2],
+    ]);
   });
 });

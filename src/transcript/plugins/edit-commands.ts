@@ -580,12 +580,17 @@ export function handleEnterKey(
     splitTime = startInSec + 0.90 * (endInSec - startInSec);
   }
 
+  // A sentence without length is split at its one time, and both halves keep it.
+  const hasNoLength = Number.isFinite(startInSec) && startInSec >= 0 && endInSec === startInSec;
+  if (hasNoLength) splitTime = startInSec;
   if (
-    !validateTimestampPair(startInSec, splitTime) ||
-    !validateTimestampPair(splitTime, endInSec) ||
-    !(splitTime > startInSec && splitTime < endInSec)
+    !hasNoLength &&
+    (!validateTimestampPair(startInSec, splitTime) ||
+      !validateTimestampPair(splitTime, endInSec) ||
+      !(splitTime > startInSec && splitTime < endInSec))
   ) {
-    return false;
+    // Claim the key: the default Enter would split the sentence inside its block, which is not saved as a split.
+    return true;
   }
 
   if (!dispatch) return true;
