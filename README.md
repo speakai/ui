@@ -1134,7 +1134,7 @@ Tabbed navigation with keyboard arrow support.
 
 ```tsx
 <Tabs defaultTab="overview" onTabChange={setTab}>
-  <TabsList variant="underline" styleTabs>
+  <TabsList variant="underline">
     <TabsTrigger value="overview">Overview</TabsTrigger>
     <TabsTrigger value="settings" icon={<SettingsIcon />}>Settings</TabsTrigger>
     <TabsTrigger value="logs" badge={<Badge variant="info">12</Badge>}>Logs</TabsTrigger>
@@ -1158,10 +1158,7 @@ Tabbed navigation with keyboard arrow support.
 | Prop | Type | Default | Required |
 |------|------|---------|----------|
 | `variant` | `"default" \| "underline" \| "pills"` | `"default"` | No |
-| `styleTabs` | `boolean` | `false` | No |
 | `children` | `ReactNode` | — | No |
-
-`styleTabs` gives the tabs the list's `variant` too. Without it an `underline` or `pills` list holds tabs in the default box style, so the active tab has no underline.
 
 **`TabsTrigger` props:**
 

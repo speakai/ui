@@ -23,11 +23,6 @@ interface TabsContextValue {
 
 const TabsContext = createContext<TabsContextValue | undefined>(undefined);
 
-type TabsVariant = "default" | "underline" | "pills";
-
-/** Set only by a TabsList with `styleTabs`. */
-const TabsListVariantContext = createContext<TabsVariant | undefined>(undefined);
-
 function useTabsContext() {
   const ctx = useContext(TabsContext);
   if (!ctx) throw new Error("Tabs components must be used within a Tabs provider");
@@ -92,12 +87,7 @@ Tabs.displayName = "Tabs";
 // ── TabsList ─────────────────────────────────────────────────────────────────
 
 export interface TabsListProps extends HTMLAttributes<HTMLDivElement> {
-  variant?: TabsVariant;
-  /**
-   * Give the tabs the list's `variant` too, so the active tab of an underline list is underlined.
-   * Without it the tabs keep the default box style. A tab's own `variant` wins. Default: false.
-   */
-  styleTabs?: boolean;
+  variant?: "default" | "underline" | "pills";
   /**
    * When true, the tab list scrolls horizontally on overflow.
    * A right-edge fade mask is applied and the scrollbar is hidden.
@@ -113,7 +103,7 @@ const listVariantStyles = {
 };
 
 export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
-  ({ variant = "default", styleTabs = false, scrollable = false, className, children, ...props }, ref) => {
+  ({ variant = "default", scrollable = false, className, children, ...props }, ref) => {
     const listRef = useRef<HTMLDivElement>(null);
     const { setActiveTab } = useTabsContext();
 
@@ -186,9 +176,7 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
         onKeyDown={handleKeyDown}
         {...props}
       >
-        <TabsListVariantContext.Provider value={styleTabs ? variant : undefined}>
-          {children}
-        </TabsListVariantContext.Provider>
+        {children}
       </div>
     );
   }
@@ -200,10 +188,10 @@ TabsList.displayName = "TabsList";
 export interface TabsTriggerProps extends HTMLAttributes<HTMLButtonElement> {
   value: string;
   /**
-   * @deprecated Pass `variant` and `styleTabs` on `TabsList` instead. This prop still works but
+   * @deprecated Pass `variant` on `TabsList` instead. This prop still works but
    * will emit a dev warning and will be removed in a future major version.
    */
-  variant?: TabsVariant;
+  variant?: "default" | "underline" | "pills";
   icon?: ReactNode;
   badge?: ReactNode;
   disabled?: boolean;
@@ -211,14 +199,14 @@ export interface TabsTriggerProps extends HTMLAttributes<HTMLButtonElement> {
 
 export const TabsTrigger = forwardRef<HTMLButtonElement, TabsTriggerProps>(
   (rawProps, ref) => {
-    const listVariant = useContext(TabsListVariantContext);
-    const { value, variant = listVariant ?? "default", icon, badge, disabled = false, className, children, ...props } = rawProps;
+    const { value, variant = "default", icon, badge, disabled = false, className, children, ...props } = rawProps;
 
     // Warn in dev when variant is explicitly passed on TabsTrigger.
+    // Pass variant on TabsList instead (context propagation is the forward path).
     useEffect(() => {
       if (process.env.NODE_ENV !== "production" && "variant" in rawProps) {
         console.warn(
-          "@speakai/ui/tabs: variant on TabsTrigger is deprecated. Pass variant and styleTabs on TabsList instead."
+          "@speakai/ui/tabs: variant on TabsTrigger is deprecated. Pass variant on TabsList instead."
         );
       }
     // eslint-disable-next-line react-hooks/exhaustive-deps
