@@ -5,6 +5,7 @@
  * - Mod-j          → merge current paragraph_container with previous (unconditional)
  * - Mod-Shift-d    → duplicate current paragraph_container, place after, move cursor
  * - Backspace      → merge sentence/paragraph at sentence boundary
+ * - Delete         → at the end of a sentence, merge the next sentence or paragraph into it
  * - Enter          → split sentence at cursor, creating a new paragraph_container
  * - Tab            → jump cursor to next sentence
  *
@@ -13,12 +14,16 @@
 
 import { Plugin, TextSelection } from "prosemirror-state";
 import type { EditorState, Transaction } from "prosemirror-state";
+import type { Slice } from "prosemirror-model";
 import type { EditorView } from "prosemirror-view";
 import { validateTimestampPair, splitTextNodesWithMarks } from "../utils/entities";
 import { maxParagraphId, maxSentenceId, parseNumericId } from "../utils/ids";
 import { stripAnchorMarks } from "./labels";
+import { NO_SPACE_SCRIPT } from "../utils/scripts";
 
 // ── Helpers ───────────────────────────────────────────────────────
+
+const seconds = (value: unknown) => Number(value) || 0;
 
 function isMod(event: KeyboardEvent) {
   return event.metaKey || event.ctrlKey;
@@ -42,9 +47,47 @@ function findAncestorOfType(
   return null;
 }
 
+type PMNode = import("prosemirror-model").Node;
+
+/** The blocks with the kept paragraph's speaker on every block, sentence and word. */
+function withSpeakerOf(kept: PMNode, blocks: readonly PMNode[]): PMNode[] {
+  const { speakerId, speaker } = kept.attrs;
+  return blocks.map((block) => {
+    const sentences: PMNode[] = [];
+    block.forEach((sentence) => {
+      const content: PMNode[] = [];
+      sentence.forEach((child) => {
+        const marks = child.marks.map((mark) =>
+          mark.type.name === "word" ? mark.type.create({ ...mark.attrs, speakerId }) : mark
+        );
+        content.push(child.mark(marks));
+      });
+      sentences.push(sentence.type.create({ ...sentence.attrs, speakerId }, content, sentence.marks));
+    });
+    return block.type.create({ ...block.attrs, speakerId, speaker }, sentences, block.marks);
+  });
+}
+
+const sameSpeaker = (a: PMNode, b: PMNode) => String(a.attrs.speakerId ?? "") === String(b.attrs.speakerId ?? "");
+
+
+function needsJoinSpace(before: string, after: string): boolean {
+  const edges = before.slice(-1) + after.slice(0, 1);
+  return before !== "" && after !== "" && !/\s/.test(edges) && !NO_SPACE_SCRIPT.test(edges);
+}
+
+/** Two joined sentences or blocks take the lowest start and the highest end, so the end is never before the start. */
+function joinedTimes(first: PMNode, second: PMNode): [start: number, end: number] {
+  const time = (node: PMNode, name: "start" | "end") => seconds(node.attrs[`${name}InSec`] ?? node.attrs[`${name}Time`]);
+  return [Math.min(time(first, "start"), time(second, "start")), Math.max(time(first, "end"), time(second, "end"))];
+}
+
+/** A join keeps a sentence without length, but not times that cannot be read. */
+const canJoin = (start: number, end: number) => Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end >= start;
+
 // ── Commands ──────────────────────────────────────────────────────
 
-/** Merge current paragraph_container into the previous one (unconditional — Angular parity). */
+/** Merge current paragraph_container into the previous one (unconditional). */
 function mergeParagraphsCommand(
   state: EditorState,
   dispatch?: (tr: Transaction) => void
@@ -76,8 +119,10 @@ function mergeParagraphsCommand(
   const tr = state.tr;
   const insertPos = prevPos + prevNode.nodeSize - 1; // inside prevNode, before closing
 
-  const children: import("prosemirror-model").Node[] = [];
+  let children: import("prosemirror-model").Node[] = [];
   current.node.forEach((child) => children.push(child));
+  // The joined paragraph takes the speaker of the one above, on its sentences and words too.
+  if (!sameSpeaker(prevNode, current.node)) children = withSpeakerOf(prevNode, children);
 
   tr.delete(current.pos, current.pos + current.node.nodeSize);
 
@@ -183,9 +228,9 @@ export function duplicateParagraphCommand(
  *
  * Port of Angular enhancedKeymap Backspace (transcript-editor.service.ts:604-821).
  * Two cases:
- *   Case 1 — sentenceIndexInBlock > 0: merge with previous sibling sentence in same block.
- *   Case 2 — sentenceIndexInBlock === 0: merge first sentence of block into last sentence of
- *             previous paragraph_container (collapsing to a single block per Angular :797-799).
+ *   Case 1, sentenceIndexInBlock > 0: merge with previous sibling sentence in same block.
+ *   Case 2, sentenceIndexInBlock === 0: merge first sentence of block into the last sentence of the
+ *             block before it in the same paragraph, or, for the first block, of the paragraph above.
  *
  * view.editable is checked at the call site in handleKeyDown.
  */
@@ -232,10 +277,13 @@ export function handleBackspaceKey(
   const $sentencePos = state.doc.resolve(sentencePos);
   const parentBlock = $sentencePos.parent;
   const sentenceIndexInBlock = $sentencePos.index();
+  const cursorBlockIndex = $sentencePos.index($sentencePos.depth - 1);
+  // Before a later sentence of a paragraph, the sentence before it is joined, not the paragraph above.
+  const staysInParagraph = cursorBlockIndex > 0;
 
   // For Case 2 (first sentence in block), check that a previous paragraph exists.
   // This check is surfaced before dispatch so probes also return false correctly.
-  if (sentenceIndexInBlock === 0) {
+  if (sentenceIndexInBlock === 0 && !staysInParagraph) {
     if (paragraphPos === 0) return false;
     const $paragraphPosCheck = state.doc.resolve(paragraphPos);
     if ($paragraphPosCheck.index() === 0) return false;
@@ -243,16 +291,19 @@ export function handleBackspaceKey(
 
   if (dispatch) {
     const tr = state.tr;
+    const joinedText = sentenceNode.textContent;
+    // A space between the two joined sentences, unless there is one or the script uses none.
+    const joinSpace = (previous: PMNode) =>
+      needsJoinSpace(previous.textContent, joinedText) ? [schema.text(" ")] : [];
 
     // Case 1: merge with previous sentence in the same block.
     if (sentenceIndexInBlock > 0) {
       const prevSentenceNode = parentBlock.child(sentenceIndexInBlock - 1);
       const prevSentencePos = sentencePos - prevSentenceNode.nodeSize;
 
-      const mergedStartTime = prevSentenceNode.attrs.startInSec ?? 0;
-      const mergedEndTime = sentenceNode.attrs.endInSec ?? 0;
+      const [mergedStartTime, mergedEndTime] = joinedTimes(prevSentenceNode, sentenceNode);
 
-      if (!validateTimestampPair(mergedStartTime, mergedEndTime)) {
+      if (!canJoin(mergedStartTime, mergedEndTime)) {
         // invalid timestamps — claim the key, no-op (do not let baseKeymap merge unchecked)
         return true;
       }
@@ -272,8 +323,8 @@ export function handleBackspaceKey(
 
       const mergedSentenceNode = schema.node(
         "sentence",
-        { ...prevSentenceNode.attrs, endInSec: mergedEndTime > 0 ? mergedEndTime : prevSentenceNode.attrs.endInSec },
-        [...prevTextNodes, ...currentTextNodes],
+        { ...prevSentenceNode.attrs, startInSec: mergedStartTime, endInSec: mergedEndTime },
+        [...prevTextNodes, ...joinSpace(prevSentenceNode), ...currentTextNodes],
       );
 
       const replaceStart = prevSentencePos;
@@ -298,23 +349,18 @@ export function handleBackspaceKey(
       return true;
     }
 
-    // Case 2: first sentence in block — merge into previous paragraph.
-    // (Pre-dispatch guard already verified paragraphPos > 0 and paragraphIndexInDoc > 0.)
-    const $paragraphPos = state.doc.resolve(paragraphPos);
-    const docNode = $paragraphPos.parent;
-    const paragraphIndexInDoc = $paragraphPos.index();
+    // Case 2: the pre-dispatch guard already verified that there is a block or paragraph to merge into.
+    const prevParagraphNode = staysInParagraph ? paragraphNode : state.doc.resolve(paragraphPos).nodeBefore!;
+    const prevParagraphPos = staysInParagraph ? paragraphPos : paragraphPos - prevParagraphNode.nodeSize;
 
-    const prevParagraphNode = docNode.child(paragraphIndexInDoc - 1);
-    const prevParagraphPos = paragraphPos - prevParagraphNode.nodeSize;
-
-    // Get the last block and last sentence of the previous paragraph.
-    const prevBlock = prevParagraphNode.child(prevParagraphNode.childCount - 1);
+    // Get the last block and last sentence ahead of the cursor's block.
+    const prevBlockIndex = (staysInParagraph ? cursorBlockIndex : prevParagraphNode.childCount) - 1;
+    const prevBlock = prevParagraphNode.child(prevBlockIndex);
     const lastSentenceInPrevBlock = prevBlock.child(prevBlock.childCount - 1);
 
-    const mergedStartTime = lastSentenceInPrevBlock.attrs.startInSec ?? 0;
-    const mergedEndTime = sentenceNode.attrs.endInSec ?? 0;
+    const [mergedStartTime, mergedEndTime] = joinedTimes(lastSentenceInPrevBlock, sentenceNode);
 
-    if (!validateTimestampPair(mergedStartTime, mergedEndTime)) {
+    if (!canJoin(mergedStartTime, mergedEndTime)) {
       // invalid timestamps — claim the key, no-op (do not let baseKeymap merge unchecked)
       return true;
     }
@@ -334,8 +380,8 @@ export function handleBackspaceKey(
 
     const mergedSentenceNode = schema.node(
       "sentence",
-      { ...lastSentenceInPrevBlock.attrs, endInSec: mergedEndTime },
-      [...prevTextNodes, ...currentTextNodes],
+      { ...lastSentenceInPrevBlock.attrs, startInSec: mergedStartTime, endInSec: mergedEndTime },
+      [...prevTextNodes, ...joinSpace(lastSentenceInPrevBlock), ...currentTextNodes],
     );
 
     // Rebuild the previous block: [its sentences except last] + merged + current block's
@@ -349,20 +395,17 @@ export function handleBackspaceKey(
       newBlockSentences.push(parentBlock.child(i));
     }
 
-    const newBlock = schema.node("transcript_block", prevBlock.attrs, newBlockSentences);
+    const feedback = [prevBlock.attrs.feedback, parentBlock.attrs.feedback].filter(Boolean).join("\n") || prevBlock.attrs.feedback;
+    const newBlock = schema.node("transcript_block", { ...prevBlock.attrs, feedback }, newBlockSentences);
 
     // The replace range below spans both paragraphs in full, so every block that
     // is not part of the merge has to be carried over — only the previous
     // paragraph's last block and the cursor's block are consumed by it.
     const blocksBeforeMerge: import("prosemirror-model").Node[] = [];
-    for (let i = 0; i < prevParagraphNode.childCount - 1; i++) {
+    for (let i = 0; i < prevBlockIndex; i++) {
       blocksBeforeMerge.push(prevParagraphNode.child(i));
     }
 
-    let cursorBlockIndex = 0;
-    paragraphNode.forEach((blk, _offset, index) => {
-      if (blk === parentBlock) cursorBlockIndex = index;
-    });
     const blocksAfterMerge: import("prosemirror-model").Node[] = [];
     for (let i = cursorBlockIndex + 1; i < paragraphNode.childCount; i++) {
       blocksAfterMerge.push(paragraphNode.child(i));
@@ -376,11 +419,8 @@ export function handleBackspaceKey(
       return false;
     }
 
-    // Recompute timing attrs on the merged block and paragraph.
-    const mergedBlockStart = typeof newBlock.attrs.startInSec === "number"
-      ? newBlock.attrs.startInSec
-      : parseFloat(newBlock.attrs.startInSec || "0");
-    const mergedBlockEnd = mergedEndTime;
+    // Recompute timing attrs on the merged block and paragraph: the lowest start and the highest end of both blocks.
+    const [mergedBlockStart, mergedBlockEnd] = joinedTimes(prevBlock, parentBlock);
 
     const finalBlock = schema.node("transcript_block", {
       ...newBlock.attrs,
@@ -391,7 +431,11 @@ export function handleBackspaceKey(
     // The replace range spans both paragraphs in full, so the blocks that the
     // merge did not consume have to be carried into the replacement or they are
     // deleted along with the paragraph break.
-    const finalBlocks = [...blocksBeforeMerge, finalBlock, ...blocksAfterMerge];
+    let finalBlocks = [...blocksBeforeMerge, finalBlock, ...blocksAfterMerge];
+    // The joined paragraph takes the speaker of the one above, on its sentences and words too.
+    if (!sameSpeaker(prevParagraphNode, paragraphNode)) {
+      finalBlocks = withSpeakerOf(prevParagraphNode, finalBlocks);
+    }
     const numeric = (value: unknown, fallback: number) => {
       const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));
       return Number.isFinite(n) ? n : fallback;
@@ -437,6 +481,71 @@ export function handleBackspaceKey(
     }
   }
 
+  return true;
+}
+
+/**
+ * Handle Delete at the end of a sentence: the same join as Backspace at the start of the next sentence, inside the
+ * paragraph or, at its end, with the first sentence of the next paragraph. The cursor stays where it was.
+ */
+export function handleDeleteKey(
+  state: EditorState,
+  dispatch?: (tr: Transaction) => void
+): boolean {
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if ($from.parent.type.name !== "sentence" || $from.parentOffset !== $from.parent.content.size) return false;
+  let next: number | null = null;
+  state.doc.nodesBetween($from.after(), state.doc.content.size, (node, pos) => {
+    if (next !== null) return false;
+    if (node.type.name === "sentence") next = pos + 1;
+    return true;
+  });
+  // At the end of the text there is nothing to join, and the default Delete would join blocks it must not.
+  if (next === null) return true;
+  const atNext = state.apply(state.tr.setSelection(TextSelection.create(state.doc, next)));
+  return handleBackspaceKey(atNext, dispatch);
+}
+
+/**
+ * A selected sentence often ends, unseen, before the first letter of the next one. Typing over that would pull the next
+ * sentence in, so the selection ends with the last one it really covers.
+ */
+function trimSelection(view: EditorView): void {
+  const { $from, $to, empty } = view.state.selection;
+  if (empty || $to.parentOffset !== 0 || $from.sameParent($to) || $to.depth < 2) return;
+  const end = TextSelection.findFrom(view.state.doc.resolve($to.before(2)), -1, true)?.$head;
+  if (end && end.pos > $from.pos) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, $from.pos, end.pos)));
+}
+
+/**
+ * Typing over a selection, deleting, and spelling corrections, done in the document instead of by the browser.
+ * A browser that empties a sentence also removes its element, and the next sentence would then be read as part of it.
+ */
+function applyInput(view: EditorView, event: InputEvent): boolean {
+  if (!view.editable || view.composing || !event.cancelable) return false;
+  const isDelete = event.inputType.startsWith("delete");
+  const isCorrection = event.inputType === "insertReplacementText";
+  if (!isDelete && !isCorrection && event.inputType !== "insertText") return false;
+
+  trimSelection(view);
+  const { $from, $to, empty } = view.state.selection;
+  if (!$from.parent.isTextblock) return false;
+  // Plain typing is the browser's: nothing can be lost there, and it is the fastest.
+  if (empty && !isDelete && !isCorrection && $from.parent.content.size > 0) return false;
+
+  let [from, to] = [$from.pos, $to.pos];
+  if (empty && (isDelete || isCorrection)) {
+    const [range] = event.getTargetRanges?.() ?? [];
+    if (!range) return false;
+    const inSentence = (pos: number) => Math.min($from.end(), Math.max($from.start(), pos));
+    from = inSentence(view.posAtDOM(range.startContainer, range.startOffset));
+    to = inSentence(view.posAtDOM(range.endContainer, range.endOffset));
+  }
+  const text = isDelete ? "" : (event.data ?? event.dataTransfer?.getData("text/plain") ?? "");
+  event.preventDefault();
+  if (from !== to || text) view.dispatch((text ? view.state.tr.insertText(text, from, to) : view.state.tr.delete(from, to)).scrollIntoView());
   return true;
 }
 
@@ -532,12 +641,17 @@ export function handleEnterKey(
     splitTime = startInSec + 0.90 * (endInSec - startInSec);
   }
 
+  // A sentence without length is split at its one time, and both halves keep it.
+  const hasNoLength = Number.isFinite(startInSec) && startInSec >= 0 && endInSec === startInSec;
+  if (hasNoLength) splitTime = startInSec;
   if (
-    !validateTimestampPair(startInSec, splitTime) ||
-    !validateTimestampPair(splitTime, endInSec) ||
-    !(splitTime > startInSec && splitTime < endInSec)
+    !hasNoLength &&
+    (!validateTimestampPair(startInSec, splitTime) ||
+      !validateTimestampPair(splitTime, endInSec) ||
+      !(splitTime > startInSec && splitTime < endInSec))
   ) {
-    return false;
+    // Claim the key: the default Enter would split the sentence inside its block, which is not saved as a split.
+    return true;
   }
 
   if (!dispatch) return true;
@@ -812,9 +926,48 @@ export function handleEnterKey(
   } catch {
     // Fallback to end of document on stale position.
   }
+  shareSplitWord(tr);
 
   dispatch(tr.scrollIntoView());
   return true;
+}
+
+/**
+ * A split inside a word leaves both halves with the time of the whole word, so the paragraphs overlap. This shares
+ * that time by letters. Expects the cursor at the start of the second paragraph.
+ */
+function shareSplitWord(tr: Transaction): void {
+  const { $from } = tr.selection;
+  if ($from.depth < 3 || $from.index(0) === 0) return;
+  const { doc } = tr;
+  const secondPos = $from.before(1);
+  const first = doc.child($from.index(0) - 1);
+  const second = doc.child($from.index(0));
+  // The last text of the first paragraph and the first of the second, each with its place.
+  const lastNode = first.lastChild?.lastChild?.lastChild;
+  const firstNode = second.firstChild?.firstChild?.firstChild;
+  if (!lastNode?.isText || !firstNode?.isText) return;
+  const lastPos = secondPos - 3 - lastNode.nodeSize;
+  const firstPos = secondPos + 3;
+  const wordOf = (node: PMNode) => node.marks.find(({ type }) => type.name === "word");
+  const [left, right] = [wordOf(lastNode), wordOf(firstNode)];
+  if (!left || !right || left.attrs.startInSec !== right.attrs.startInSec || left.attrs.endInSec !== right.attrs.endInSec) return;
+
+  const [start, end] = [seconds(left.attrs.startInSec), seconds(left.attrs.endInSec)];
+  const [before, after] = [lastNode.nodeSize, firstNode.nodeSize];
+  const middle = Math.round((start + ((end - start) * before) / (before + after)) * 1000) / 1000;
+  // Word marks may lie over each other, so a new one does not take the place of the old one by itself.
+  tr.removeMark(lastPos, lastPos + before, left).addMark(lastPos, lastPos + before, left.type.create({ ...left.attrs, endInSec: middle }));
+  tr.removeMark(firstPos, firstPos + after, right).addMark(firstPos, firstPos + after, right.type.create({ ...right.attrs, startInSec: middle }));
+  const set = (pos: number, attrs: object) => tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, ...attrs });
+  const firstParagraphPos = secondPos - first.nodeSize;
+  const lastBlockPos = secondPos - 1 - first.lastChild!.nodeSize;
+  set(firstParagraphPos, { end: middle });
+  set(lastBlockPos, { endInSec: middle, endTime: middle });
+  set(secondPos - 2 - first.lastChild!.lastChild!.nodeSize, { endInSec: middle });
+  set(secondPos, { start: middle });
+  set(secondPos + 1, { startInSec: middle, startTime: middle });
+  set(secondPos + 2, { startInSec: middle });
 }
 
 /** Jump cursor to the start of the next sentence. */
@@ -861,18 +1014,98 @@ function jumpToNextSentenceCommand(
   return true;
 }
 
+/**
+ * Text deleted from one sentence into a later one leaves one sentence that holds the end of the later one.
+ * It ends when that one did, in the sentence, its block and its paragraph.
+ */
+export function keepEndTimes(transactions: readonly Transaction[], newState: EditorState): Transaction | null {
+  let fixed: Transaction | null = null;
+  // An undo needs no care: putting text back never joins two sentences, and a redo finds the end already right.
+  transactions.forEach((tr, trIndex) => {
+    tr.steps.forEach((_step, stepIndex) => {
+      const before = tr.docs[stepIndex];
+      tr.mapping.maps[stepIndex].forEach((from, to) => {
+        const $from = before.resolve(from);
+        const $to = before.resolve(to);
+        if ($from.depth < 3 || $to.depth < 3 || $from.before(2) === $to.before(2)) return;
+        let pos = tr.mapping.slice(stepIndex + 1).map($from.before(2));
+        for (const later of transactions.slice(trIndex + 1)) pos = later.mapping.map(pos);
+        // Setting attributes moves nothing, so a place in the new state is a place in the fix too.
+        const doc = fixed?.doc ?? newState.doc;
+        const block = doc.nodeAt(pos);
+        if (block?.type.name !== "transcript_block") return;
+        const endInSec = seconds($to.node(2).attrs.endInSec);
+        if (seconds(block.attrs.endInSec) >= endInSec) return;
+        fixed ??= newState.tr;
+        fixed.setNodeMarkup(pos, undefined, { ...block.attrs, endInSec, endTime: endInSec });
+        const sentencePos = pos + 1 + block.content.size - (block.lastChild?.nodeSize ?? 0);
+        const sentence = fixed.doc.nodeAt(sentencePos);
+        if (sentence?.type.name === "sentence" && seconds(sentence.attrs.endInSec) < endInSec) {
+          fixed.setNodeMarkup(sentencePos, undefined, { ...sentence.attrs, endInSec });
+        }
+        const $pos = fixed.doc.resolve(pos);
+        const paragraph = $pos.parent;
+        fixed.setNodeMarkup($pos.before(), undefined, { ...paragraph.attrs, end: Math.max(seconds(paragraph.attrs.end), endInSec) });
+      });
+    });
+  });
+  return fixed;
+}
+
+/** Puts text from the clipboard or a drag in as words: a pasted paragraph would come without its speaker and times. */
+function insertPlain(view: EditorView, text: string, tr: Transaction = view.state.tr, at?: number): void {
+  const words = text.replace(/\s+/g, " ");
+  if (words.trim() === "") return;
+  view.dispatch(tr.insertText(words, ...(at === undefined ? [] : [at])).scrollIntoView());
+}
+
+const isGap = (letter: string) => letter === "" || /\s/.test(letter);
+
+/** After a word is taken out at `pos`, leaves one space where there are two, and none at an edge of the sentence. */
+function tidySpaceAt(tr: Transaction, pos: number): void {
+  const $pos = tr.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return;
+  const text = $pos.parent.textContent;
+  const [before, after] = [text.charAt($pos.parentOffset - 1), text.charAt($pos.parentOffset)];
+  if (!isGap(before) || !isGap(after) || (before === "" && after === "")) return;
+  if (after !== "") tr.delete(pos, pos + 1);
+  else tr.delete(pos - 1, pos);
+}
+
+/** The dragged words with a space on each side where the text there has none. */
+function spacedAt(tr: Transaction, pos: number, text: string): string {
+  const words = text.replace(/\s+/g, " ").trim();
+  const $pos = tr.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return words;
+  const all = $pos.parent.textContent;
+  const [before, after] = [all.charAt($pos.parentOffset - 1), all.charAt($pos.parentOffset)];
+  const needs = (letter: string) => !isGap(letter) && !NO_SPACE_SCRIPT.test(letter + words);
+  return `${needs(before) ? " " : ""}${words}${needs(after) && /[\p{L}\p{N}]/u.test(after) ? " " : ""}`;
+}
+
 // ── Plugin ────────────────────────────────────────────────────────
 
 export function createEditCommandsPlugin() {
   return new Plugin({
+    appendTransaction: (transactions, _oldState, newState) => keepEndTimes(transactions, newState),
     props: {
+      handleDOMEvents: {
+        beforeinput: (view: EditorView, event: Event) => applyInput(view, event as InputEvent),
+        // Composed text cannot be held back, so what it replaces goes first.
+        compositionstart(view: EditorView) {
+          trimSelection(view);
+          if (view.editable && !view.state.selection.empty) view.dispatch(view.state.tr.deleteSelection());
+          return false;
+        },
+      },
       handleKeyDown(view: EditorView, event: KeyboardEvent) {
         if (!view.editable) return false;
+        if (!isMod(event) && (event.key.length === 1 || ["Backspace", "Delete", "Enter"].includes(event.key))) trimSelection(view);
 
         const { state, dispatch } = view;
 
-        // Mod-j → merge paragraphs
-        if (isMod(event) && !event.shiftKey && event.key === "j") {
+        // Mod-j → merge paragraphs, also with caps lock on
+        if (isMod(event) && !event.shiftKey && event.key.toLowerCase() === "j") {
           event.preventDefault();
           return mergeParagraphsCommand(state, dispatch);
         }
@@ -888,6 +1121,11 @@ export function createEditCommandsPlugin() {
           return handleBackspaceKey(state, dispatch);
         }
 
+        // Delete at the end of a sentence → join the next one to it
+        if (!isMod(event) && !event.shiftKey && !event.altKey && event.key === "Delete") {
+          return handleDeleteKey(state, dispatch);
+        }
+
         // Enter → split sentence
         if (!isMod(event) && !event.shiftKey && event.key === "Enter") {
           return handleEnterKey(state, dispatch);
@@ -900,6 +1138,31 @@ export function createEditCommandsPlugin() {
         }
 
         return false;
+      },
+      handlePaste(view: EditorView, event: ClipboardEvent, slice: Slice) {
+        if (!view.editable) return false;
+        trimSelection(view);
+        const text = event.clipboardData?.getData("text/plain") || slice.content.textBetween(0, slice.content.size, "\n", " ");
+        insertPlain(view, text);
+        return true;
+      },
+      handleDrop(view: EditorView, event: DragEvent, slice: Slice, moved: boolean) {
+        if (!view.editable) return false;
+        const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+        if (at === undefined) return true;
+        const text = slice.content.size > 0
+          ? slice.content.textBetween(0, slice.content.size, " ", " ")
+          : (event.dataTransfer?.getData("text/plain") ?? "");
+        if (text.trim() === "") return true;
+        const tr = view.state.tr;
+        if (moved && !view.state.selection.empty) {
+          const { from } = view.state.selection;
+          tr.deleteSelection();
+          tidySpaceAt(tr, tr.mapping.map(from));
+        }
+        const pos = tr.mapping.map(at);
+        insertPlain(view, spacedAt(tr, pos, text), tr, pos);
+        return true;
       },
     },
   });

@@ -53,7 +53,8 @@ Peer dependencies: `react` and `react-dom` 18 or newer and `tailwindcss` 4. Some
 |---|---|
 | Chart entries (`@speakai/ui/analytics-bar-chart`, `analytics-line-chart`, `sentiment-pie-chart`, `sentiment-comparison-bar-chart`) or `@speakai/ui/dashboard-widgets` | `recharts` (2.15 or newer) |
 | `@speakai/ui/analytics-word-cloud` | `@isoterik/react-word-cloud` |
-| `@speakai/ui/transcript` | `prosemirror-commands`, `prosemirror-history`, `prosemirror-keymap`, `prosemirror-model`, `prosemirror-state`, `prosemirror-view` |
+| `@speakai/ui/transcript` | `prosemirror-model`, `prosemirror-state`, `prosemirror-view` |
+| `@speakai/ui/transcript-editor` | The three above, `prosemirror-commands`, `prosemirror-history`, `prosemirror-keymap` |
 
 ## Setup
 
@@ -167,7 +168,9 @@ The barrel import (`from "@speakai/ui"`) still works for backward compatibility.
 | `@speakai/ui/time-picker` | TimePicker |
 | `@speakai/ui/toast` | ToastContainer, ToastProvider, useToast |
 | `@speakai/ui/tooltip` | Tooltip |
-| `@speakai/ui/transcript` | TranscriptView, transcriptSchema, ProseMirror transcript plugins (highlight, find-replace, clip selection, context menu, labels); needs the `prosemirror-*` peers |
+| `@speakai/ui/transcript` | transcriptSchema, the document builder (`buildDocFromSegments`), paragraph headers, `ConfidenceMenu` and the ProseMirror plugins (highlight, find-replace, clip selection, context menu, labels, confidence, comments); needs `prosemirror-model`, `-state`, `-view` and `@speakai/ui/transcript.css` |
+| `@speakai/ui/transcript-editor` | The editing hook `useTranscriptProseMirror` and its plugin set `createEditablePlugins`; needs every `prosemirror-*` peer |
+| `@speakai/ui/transcript-utils` | Transcript helpers with no ProseMirror dependency: speaker names and colors, confidence levels, paragraph grouping, time formatting, copy as text or HTML |
 
 </details>
 
@@ -378,7 +381,9 @@ import { SentimentComparisonBarChart } from "@speakai/ui/sentiment-comparison-ba
 import { DashboardWidgetView } from "@speakai/ui/dashboard-widgets";
 
 // Transcript editing (ProseMirror; needs the prosemirror-* peers)
-import { transcriptSchema, createHighlightPlugin } from "@speakai/ui/transcript";
+import { extractSegmentsFromDoc } from "@speakai/ui/transcript";
+import { useTranscriptProseMirror } from "@speakai/ui/transcript-editor";
+import { speakerDisplayName } from "@speakai/ui/transcript-utils";
 ```
 
 <details>
@@ -758,6 +763,9 @@ Group of radio buttons with keyboard navigation. Supports default (flat list) an
 | `variant` | `"default" \| "card"` | `"default"` | No |
 | `name` | `string` | — | No |
 | `disabled` | `boolean` | `false` | No |
+| `submitOnEnter` | `boolean` | `false` | No |
+
+`submitOnEnter` makes Enter on an option submit the form around the group, as it does for native radio buttons.
 
 **`RadioOption` interface:**
 ```ts
@@ -2161,7 +2169,85 @@ Read-only transcript with speaker labels, timestamps and a highlight on the word
 | `highlightCurrent` | `boolean` | `true` | No |
 | `className` | `string` | — | No |
 
-For an editable transcript, `@speakai/ui/transcript` exports the ProseMirror schema (`transcriptSchema`) and plugins (highlight, find and replace, speaker filter, context menu, media keymap, edit commands, clip selection). It needs the `prosemirror-*` peer dependencies.
+### Transcript editor
+
+`@speakai/ui/transcript-editor` exports the `useTranscriptProseMirror` hook for an editable transcript. `@speakai/ui/transcript` has the document builder (`buildDocFromSegments`, and `extractSegmentsFromDoc` to save), the ProseMirror schema and each plugin on its own. The hook needs all six `prosemirror-*` peer dependencies and its stylesheet:
+
+```css
+@import "@speakai/ui/styles.css";
+@import "@speakai/ui/transcript.css";
+```
+
+Speaker colors read `--speaker-lightness`, `--speaker-lightness-light` and `--speaker-chroma`. Set them from `SPEAKER_PALETTE` in `@speakai/shared`.
+
+```tsx
+import { useRef } from "react";
+import { extractSegmentsFromDoc } from "@speakai/ui/transcript";
+import { useTranscriptProseMirror } from "@speakai/ui/transcript-editor";
+
+function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipForward, onSave }) {
+  const editorRef = useRef<HTMLDivElement>(null);
+  const { viewRef, isDirty, editorError } = useTranscriptProseMirror({
+    segments,
+    currentTime,
+    onSeek, // keep this and `segments` stable between renders: a new identity rebuilds the editor
+    editable: true,
+    editorRef,
+    onSkipBack,
+    onSkipForward,
+  });
+
+  if (editorError) return <p role="alert">{editorError}</p>;
+  return (
+    <>
+      <div ref={editorRef} className="transcript-container transcript-container--editing" />
+      <button disabled={!isDirty} onClick={() => viewRef.current && onSave(extractSegmentsFromDoc(viewRef.current.state.doc))}>
+        Save
+      </button>
+    </>
+  );
+}
+```
+
+| Option | Type | Default | What it does |
+|------|------|---------|----------|
+| `confidenceBands` | `{ low: boolean; veryLow: boolean }` | both `false` | Marks sentences the transcription was unsure of, while reading or editing |
+
+Editors that put the plugins together themselves, instead of using the hook, have a few more choices:
+
+| Where | Option | Default | What it does |
+|------|------|---------|----------|
+| `createMediaKeymapPlugin(callbacks, () => options)` | `jumpBackOnModJ` | `true` | Set `false` so Ctrl/Cmd+J only joins paragraphs |
+| `createTranscriptNodeViews(callbacks, true, options)` | `playButtonWhileEditing` | `false` | Shows a play button beside the paragraph time fields while editing |
+| `buildDocFromSegments(segments, options)` | `paragraphs` | none | Saved paragraphs, as `{ sentences: { id: number }[] }[]`, to rebuild instead of grouping by speaker, pause and length |
+
+The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. Whole word has no effect in Chinese, Japanese and Thai, which put no spaces between words. `replaceCurrentMatch` and `replaceAllMatches` keep these rules, so every editor replaces the same way: a match in a paragraph the speaker filter hides is not counted, visited or replaced; of two matches that overlap only the first is replaced; and a blank replacement deletes the match with one space beside it, so no double space is left.
+
+One class beside `transcript-container` changes the look, and is off until you add it:
+
+| Class | What it does |
+|------|---------|
+| `transcript-container--no-active-bar` | Leaves out the 2 px bar at the start of the sentence being played, which looks like a second text cursor. The tint and the marked word stay |
+
+The time fields have a focus ring of at least 3:1 and show a refused time in the danger text color, at least 4.5:1, in both themes. A time field stores its time as soon as the focus leaves both time fields. Call `applyPendingTimes(view)` before you read the document to save it while a field may still have the focus, such as for a save key pressed in it. It returns `false` when a field holds a time that cannot be stored.
+
+`extractSegmentsFromDoc(doc, options)` has three options, all off by default:
+
+| Option | What it does |
+|------|---------|
+| `includeFeedback` | Also returns each sentence's `feedback` remark |
+| `keepEmptySpeaker` | Returns an unnamed speaker as `""` instead of `"0"` |
+| `keepEmptyParagraphs` | Returns a paragraph whose text was all removed as one empty sentence instead of leaving it out |
+
+`ConfidenceMenu` lets the reader choose which confidence levels are marked. It renders only the content, so put it in your own popover beside your own button. Text is English unless you pass `labels`:
+
+```tsx
+import { ConfidenceMenu } from "@speakai/ui/transcript";
+
+<ConfidenceMenu bands={bands} onBandsChange={setBands} counts={{ measured: 43, low: 25, veryLow: 13 }} />
+```
+
+Pages that show a transcript without the editor can import the plain helpers from `@speakai/ui/transcript-utils`, which does not load ProseMirror.
 
 ---
 

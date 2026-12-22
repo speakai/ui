@@ -1,5 +1,5 @@
 /**
- * ProseMirror plugin for media-playback keyboard shortcuts (F4–F10).
+ * ProseMirror plugin for media-playback keyboard shortcuts (Mod-K/J/L, F4–F10).
  *
  * Uses handleKeyDown instead of prosemirror-keymap because F-keys are not
  * supported by ProseMirror's built-in keymap normalization.
@@ -17,11 +17,21 @@ export interface MediaKeymapCallbacks {
   onResetSpeed(): void;
 }
 
-export function createMediaKeymapPlugin(callbacks: MediaKeymapCallbacks) {
+export interface MediaKeymapOptions {
+  /** Mod-J jumps back when the edit commands did not use it. Set false where Mod-J must only join paragraphs. Default true. */
+  jumpBackOnModJ?: boolean;
+}
+
+/** @param getOptions - Read on every key press, so options can change without rebuilding the editor. */
+export function createMediaKeymapPlugin(
+  callbacks: MediaKeymapCallbacks,
+  getOptions: () => MediaKeymapOptions | undefined = () => undefined
+) {
   return new Plugin({
     props: {
       handleKeyDown(_view, event: KeyboardEvent) {
         const mod = event.metaKey || event.ctrlKey;
+        const { jumpBackOnModJ = true } = getOptions() ?? {};
 
         // Cmd/Ctrl shortcuts (primary shortcuts matching Angular)
         if (mod) {
@@ -32,6 +42,7 @@ export function createMediaKeymapPlugin(callbacks: MediaKeymapCallbacks) {
               return true;
             case "j":
               // Only handle when not in edit mode (edit-commands plugin has priority in editable views)
+              if (!jumpBackOnModJ) return false;
               event.preventDefault();
               callbacks.onBack();
               return true;

@@ -1,7 +1,8 @@
 /**
  * @speakai/ui/transcript — ProseMirror schema, plugins, and utilities for transcript editing.
  *
- * Requires prosemirror peer deps. Separate entry to avoid forcing them on UI-only consumers.
+ * Needs prosemirror-model, -state and -view. The editing hook needs three more and is in @speakai/ui/transcript-editor.
+ * Separate entry to avoid forcing them on UI-only consumers.
  *
  *   import { transcriptSchema, createHighlightPlugin } from "@speakai/ui/transcript"
  */
@@ -40,7 +41,7 @@ export {
 export type { ContextMenuState } from "./transcript/plugins/context-menu";
 
 export { createMediaKeymapPlugin } from "./transcript/plugins/media-keymap";
-export type { MediaKeymapCallbacks } from "./transcript/plugins/media-keymap";
+export type { MediaKeymapCallbacks, MediaKeymapOptions } from "./transcript/plugins/media-keymap";
 
 export { createEditCommandsPlugin } from "./transcript/plugins/edit-commands";
 
@@ -82,3 +83,31 @@ export { getWordIndex } from "./transcript/utils/word-index";
 export type { WordIndex, WordIndexBlock } from "./transcript/utils/word-index";
 
 export { extractSegmentsFromDoc, validateTimestampPair } from "./transcript/utils/entities";
+export type { ExtractSegmentsOptions, TranscriptSegmentWithFeedback } from "./transcript/utils/entities";
+
+export { buildDocFromSegments } from "./transcript/editor/build-doc";
+export type { BuildDocOptions } from "./transcript/editor/build-doc";
+
+export { applyPendingTimes, createTranscriptNodeViews, ParagraphHeaderNodeView } from "./transcript/editor/paragraph-header-view";
+export type { ParagraphHeaderCallbacks, ParagraphHeaderOptions } from "./transcript/editor/paragraph-header-view";
+
+export {
+  createConfidencePlugin,
+  confidencePluginKey,
+  setConfidenceHighlight,
+} from "./transcript/editor/confidence-plugin";
+
+export {
+  createCommentAnchorsPlugin,
+  commentAnchorsPluginKey,
+  setCommentAnchors,
+  COMMENT_DOM,
+} from "./transcript/editor/comment-anchors-plugin";
+export type { CommentAnchorRange, CommentAnchorsState } from "./transcript/editor/comment-anchors-plugin";
+
+export { applySpeakerRename } from "./transcript/editor/apply-speaker-rename";
+
+export { ConfidenceMenu } from "./components/ConfidenceMenu";
+export type { ConfidenceMenuLabels, ConfidenceMenuProps } from "./components/ConfidenceMenu";
+
+export * from "./transcript-utils";

@@ -5,17 +5,31 @@
  * Commands: (state, dispatch?) → boolean
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { EditorState, TextSelection } from "prosemirror-state";
 import type { Transaction } from "prosemirror-state";
+import { EditorView } from "prosemirror-view";
+import { undo } from "prosemirror-history";
 import { transcriptSchema as schema } from "../../src/transcript/schema";
+import { buildDocFromSegments } from "../../src/transcript";
+import { createEditablePlugins } from "../../src/transcript-editor";
 import {
   duplicateParagraphCommand,
   handleBackspaceKey,
   handleEnterKey,
 } from "../../src/transcript/plugins/edit-commands";
 import { extractSegmentsFromDoc } from "../../src/transcript/utils/entities";
-import { makeEditorState, makeTwoSentenceBlockState, setCursor, getDocShape } from "./helpers";
+import {
+  danaSentences,
+  getDocShape,
+  makeEditorState,
+  makeTwoSentenceBlockState,
+  paragraphTexts,
+  placeCursor,
+  pressKey,
+  setCursor,
+  spokenSentence,
+} from "./helpers";
 
 // ── W1 — handleBackspaceKey ───────────────────────────────────────
 
@@ -109,10 +123,10 @@ describe("handleBackspaceKey", () => {
     expect(result).toBe(false);
   });
 
-  it("W1 invalid ts — Case 2 merge aborts when validateTimestampPair fails", () => {
-    // First sentence endInSec === 0, second startInSec === 0 → invalid (start >= end for merged).
+  it("W1 invalid ts: Case 2 merge aborts when the times cannot be used", () => {
+    // A negative time is not a time in the recording.
     const state = makeEditorState([
-      { text: "Hello", speakerId: "spk1", startInSec: 0, endInSec: 0 },
+      { text: "Hello", speakerId: "spk1", startInSec: -1, endInSec: 0 },
       { text: "World", speakerId: "spk1", startInSec: 0, endInSec: 0 },
     ]);
     const stateWithCursor = setCursor(state, 1, 0);
@@ -229,9 +243,9 @@ describe("handleBackspaceKey", () => {
   });
 
   it("W1 Case 1 invalid timestamp — abort returns true (no-op, baseKeymap blocked)", () => {
-    // Both sentences have endInSec === 0, so mergedStartTime(0) >= mergedEndTime(0) → invalid.
+    // A negative time is not a time in the recording.
     const state = makeTwoSentenceBlockState({
-      s1Start: 0, s1End: 0,
+      s1Start: -1, s1End: 0,
       s2Start: 0, s2End: 0,
     });
     const stateWithCursor = setCursor(state, 1, 0);
@@ -423,14 +437,13 @@ describe("handleEnterKey", () => {
     expect(result).toBe(false);
   });
 
-  it("W3 Enter abort — aborts when validateTimestampPair fails for computed splitTime", () => {
-    // Use startInSec === endInSec === 0 so any splitTime calculation yields an invalid pair.
+  it("W3 Enter abort: claims the key and changes nothing when the sentence ends before it starts", () => {
     const state = makeEditorState([
       {
         text: "Hello world",
         speakerId: "spk1",
-        startInSec: 0,
-        endInSec: 0,
+        startInSec: 5,
+        endInSec: 3,
       },
     ]);
     const stateWithCursor = setCursor(state, 0, 5);
@@ -438,7 +451,8 @@ describe("handleEnterKey", () => {
     const dispatch = vi.fn();
     const result = handleEnterKey(stateWithCursor, dispatch);
 
-    expect(result).toBe(false);
+    // True so the default Enter does not split the sentence inside its block instead.
+    expect(result).toBe(true);
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
@@ -809,5 +823,282 @@ describe("multi-block paragraph_container", () => {
       expect(containers[1].start).toBeCloseTo(5, 5);
       expect(containers[1].end).toBe(30);
     });
+  });
+});
+
+// ── Join options ──────────────────────────────────────────────────
+
+const segment = (id: number, speakerId: string, text: string) => ({
+  id,
+  speakerId,
+  text,
+  confidence: 1,
+  speaker: { userId: `user-${speakerId}`, name: speakerId },
+  instances: [{ start: "", end: "", startInSec: id, endInSec: id + 1 }],
+  entities: text.split(" ").map((word) => ({
+    text: word, speakerId, confidence: 1, instances: { startInSec: id, endInSec: id + 1 },
+  })),
+});
+const segments = [segment(1, "Ana", "Stop now."), segment(2, "Ben", "We agree."), segment(3, "Ben", "Fine.")];
+
+/** Presses the key at the start of the second paragraph, through the real plugin chain. */
+function join(key: "j" | "J" | "Backspace", source = segments) {
+  let state = EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins() });
+  state = setCursor(state, 1, 0);
+  const before = state.doc;
+  const view = {
+    editable: true,
+    get state() { return state; },
+    dispatch(tr: typeof state.tr) { state = state.apply(tr); },
+  } as unknown as EditorView;
+  const event = new KeyboardEvent("keydown", { key, ctrlKey: key !== "Backspace", cancelable: true });
+  state.plugins.some((plugin) => plugin.props.handleKeyDown?.call(plugin as never, view, event));
+  return {
+    saved: extractSegmentsFromDoc(state.doc),
+    paragraphs: state.doc.childCount,
+    undoRestores: () => undo(state, view.dispatch) && state.doc.eq(before),
+  };
+}
+
+const speakers = (saved: ReturnType<typeof extractSegmentsFromDoc>) =>
+  saved.map(({ speakerId, speaker, entities }) => [speakerId, speaker?.name, entities?.map((word) => word.speakerId)]);
+
+describe("joining a paragraph to another speaker's", () => {
+  it.each([
+    ["j", 3],
+    ["Backspace", 2],
+  ] as const)("with %s gives every sentence and word the speaker of the paragraph above, in one undo", (key, sentences) => {
+    const { saved, paragraphs, undoRestores } = join(key);
+    expect(paragraphs).toBe(1);
+    expect(saved).toHaveLength(sentences);
+    for (const [speakerId, name, words] of speakers(saved)) {
+      expect(speakerId).toBe("Ana");
+      expect(name).toBe("Ana");
+      expect(new Set(words)).toEqual(new Set(["Ana"]));
+    }
+    expect(undoRestores()).toBe(true);
+  });
+});
+
+describe("Backspace at the start of a later sentence of a paragraph", () => {
+  const words = (text: string) => text.split(" ");
+
+  function pressBeforeThree(source: typeof segments) {
+    let state = EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins() });
+    const before = state.doc;
+    before.descendants((node, pos) => {
+      if (node.type.name !== "sentence" || node.textContent !== "Three.") return;
+      state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, pos + 1)));
+    });
+    const view = {
+      editable: true,
+      get state() { return state; },
+      dispatch(tr: typeof state.tr) { state = state.apply(tr); },
+    } as unknown as EditorView;
+    const event = new KeyboardEvent("keydown", { key: "Backspace", cancelable: true });
+    state.plugins.some((plugin) => plugin.props.handleKeyDown?.call(plugin as never, view, event));
+    const paragraphs: string[][] = [];
+    state.doc.forEach((paragraph) => {
+      const sentences: string[] = [];
+      paragraph.descendants((node) => {
+        if (node.type.name === "sentence") sentences.push(node.textContent);
+      });
+      paragraphs.push(sentences);
+    });
+    return { paragraphs, state, undoRestores: () => undo(state, view.dispatch) && state.doc.eq(before) };
+  }
+  const source = [segment(1, "Ana", "One."), segment(2, "Ben", "Two."), segment(3, "Ben", "Three."), segment(4, "Ben", "Four.")];
+
+  it("joins the sentence before it, keeping every word and the rest of the paragraph", () => {
+    const { paragraphs, state, undoRestores } = pressBeforeThree(source);
+    expect(paragraphs).toEqual([["One."], ["Two. Three.", "Four."]]);
+    const [, joined] = extractSegmentsFromDoc(state.doc);
+    expect(joined.entities?.map((word) => word.text)).toEqual(words("Two. Three."));
+    expect(joined.instances[0]).toMatchObject({ startInSec: 2, endInSec: 4 });
+    expect(undoRestores()).toBe(true);
+  });
+
+  it("does the same in the first paragraph", () => {
+    expect(pressBeforeThree(source.slice(1)).paragraphs).toEqual([["Two. Three.", "Four."]]);
+  });
+});
+
+describe("Ctrl+J with caps lock on", () => {
+  it("joins the paragraphs", () => {
+    expect(join("J").paragraphs).toBe(1);
+  });
+});
+
+describe("the space where Backspace joins two sentences", () => {
+  it("is added", () => {
+    const { saved, undoRestores } = join("Backspace");
+    expect(saved[0].text).toBe("Stop now. We agree.");
+    expect(saved[0].entities?.map((word) => word.text)).toEqual(["Stop", "now.", "We", "agree."]);
+    expect(undoRestores()).toBe(true);
+  });
+
+  it.each([
+    ["one is already there", "Stop now. ", "We agree.", "Stop now. We agree."],
+    ["the language has none", "はい。", "そうです。", "はい。そうです。"],
+  ])("is not added when %s", (_name, first, second, joined) => {
+    const plain = [segment(1, "Ana", first), segment(2, "Ben", second)].map((source) => ({ ...source, entities: undefined }));
+    expect(join("Backspace", plain).saved[0].text).toBe(joined);
+  });
+});
+
+// ── Customer bugs, through the plugins as the web app gets them ──
+
+const editable = (source: ReturnType<typeof danaSentences>) =>
+  EditorState.create({ doc: buildDocFromSegments(source), plugins: createEditablePlugins() });
+
+describe("Backspace at the start of a later sentence of a paragraph", () => {
+  const withSam = [spokenSentence(1, "Sam", "Zero intro line", 0), ...danaSentences(3, 2)];
+
+  it.each([
+    ["third", "Three third here", [["One first here", "Two second here Three third here"]]],
+    ["second", "Two second here", [["One first here Two second here", "Three third here"]]],
+  ])("joins the %s sentence to the one before it, and nothing is lost", (_name, text, [dana]) => {
+    const start = placeCursor(editable(withSam), text);
+    const { state } = pressKey(start, "Backspace");
+    expect(paragraphTexts(state)).toEqual([["Sam", ["Zero intro line"]], ["Dana", dana]]);
+    const saved = extractSegmentsFromDoc(state.doc);
+    expect(saved.flatMap((item) => item.entities!.map((word) => word.text))).toEqual(
+      withSam.flatMap((item) => item.text.split(" "))
+    );
+    expect(saved[0]).toMatchObject({ speakerId: "Sam", text: "Zero intro line" });
+    expect(saved.slice(1).every((item) => item.speakerId === "Dana")).toBe(true);
+  });
+});
+
+describe("deleting from one sentence into the next", () => {
+  const times = (state: EditorState) =>
+    extractSegmentsFromDoc(state.doc).map(({ text, instances: [time] }) => [text, time.startInSec, time.endInSec]);
+  const selected = () => placeCursor(editable(danaSentences()), "One first here", 4, "Two second here", 4);
+
+  it("with Delete, ends the sentence that is left where its last word ends", () => {
+    const start = selected();
+    const { state, view } = pressKey(start, "Delete");
+    expect(times(state)).toEqual([["One second here", 0, 6], ["Three third here", 6, 9]]);
+    expect(state.doc.firstChild!.attrs).toMatchObject({ start: 0, end: 9 });
+    expect(undo(view.state, view.dispatch) && view.state.doc.eq(start.doc)).toBe(true);
+  });
+
+  it("by typing over it, does the same", () => {
+    const start = selected();
+    const state = start.apply(start.tr.insertText("x"));
+    expect(times(state)).toEqual([["One xsecond here", 0, 6], ["Three third here", 6, 9]]);
+  });
+});
+
+describe("Enter inside a word", () => {
+  it("ends the first half where the second starts, in the sentences and in the word times", () => {
+    const { state } = pressKey(placeCursor(editable(danaSentences()), "Two second here", 6), "Enter");
+    const saved = extractSegmentsFromDoc(state.doc);
+    const range = ({ startInSec, endInSec }: { startInSec: number; endInSec: number }) => [startInSec, endInSec];
+    const [first, second] = saved.filter(({ text }) => text === "Two se" || text === "cond here");
+    // "se" is 2 of the 6 letters of "second", spoken from 4 to 5
+    const middle = 4.333;
+    expect(range(first.instances[0])).toEqual([3, middle]);
+    expect(range(second.instances[0])).toEqual([middle, 6]);
+    expect(range(first.entities!.at(-1)!.instances as never)).toEqual([4, middle]);
+    expect(range(second.entities![0].instances as never)).toEqual([middle, 5]);
+    expect([state.doc.child(0).attrs.end, state.doc.child(1).attrs.start]).toEqual([middle, middle]);
+  });
+});
+
+describe("pasting and dropping", () => {
+  let view: EditorView | undefined;
+  afterEach(() => view?.destroy());
+  const open = () => {
+    view = new EditorView(document.createElement("div"), { state: editable(danaSentences()) });
+    return view;
+  };
+  const shape = (view: EditorView) => ({
+    texts: paragraphTexts(view.state),
+    saved: extractSegmentsFromDoc(view.state.doc).map(({ speakerId, text, instances: [time] }) => [speakerId, text, time.startInSec, time.endInSec]),
+  });
+
+  it("keeps the words of two pasted paragraphs apart, and adds no paragraph", () => {
+    const view = open();
+    view.dispatch(view.state.tr.setSelection(placeCursor(view.state, "Three third here", 16).selection));
+    view.pasteHTML("<p>line one</p><p>line two</p>", new Event("paste") as ClipboardEvent);
+    expect(shape(view)).toEqual({
+      texts: [["Dana", ["One first here", "Two second here", "Three third hereline one line two"]]],
+      saved: [["Dana", "One first here", 0, 3], ["Dana", "Two second here", 3, 6], ["Dana", "Three third hereline one line two", 6, 9]],
+    });
+  });
+
+  it.each([
+    ["before the space", "Two second here", 3],
+    ["after the space", "Two second here", 4],
+  ])("leaves one space on each side of a dragged word, at the old and the new place, dropped %s", (_name, text, offset) => {
+    const view = open();
+    view.dispatch(view.state.tr.setSelection(placeCursor(view.state, "One first here", 4, "One first here", 9).selection));
+    const target = placeCursor(view.state, text, offset).selection.from;
+    view.posAtCoords = () => ({ pos: target, inside: -1 });
+    const slice = view.state.selection.content();
+    view.someProp("handleDrop", (handle) => handle(view, new Event("drop") as DragEvent, slice, true));
+    expect(paragraphTexts(view.state)).toEqual([["Dana", ["One here", "Two first second here", "Three third here"]]]);
+  });
+});
+
+describe("Enter in a sentence whose start and end are equal", () => {
+  it("splits it into two paragraphs that keep that time", () => {
+    const sentence = spokenSentence(1, "Dana", "same time here", 2);
+    sentence.instances[0].endInSec = 2;
+    for (const word of sentence.entities) word.instances = { startInSec: 2, endInSec: 2 };
+    const start = placeCursor(editable([sentence]), "same time here", 5);
+    const { state } = pressKey(start, "Enter");
+    expect(paragraphTexts(state)).toEqual([["Dana", ["same "]], ["Dana", ["time here"]]]);
+    expect(extractSegmentsFromDoc(state.doc).map(({ text, instances: [time] }) => [text, time.startInSec, time.endInSec])).toEqual([
+      ["same", 2, 2],
+      ["time here", 2, 2],
+    ]);
+  });
+});
+
+describe("Delete at the end of a sentence", () => {
+  const times = (state: EditorState) =>
+    extractSegmentsFromDoc(state.doc).map(({ speakerId, text, instances: [time] }) => [speakerId, text, time.startInSec, time.endInSec]);
+
+  it("joins the next sentence of the paragraph to it", () => {
+    const { state } = pressKey(placeCursor(editable(danaSentences()), "One first here", 14), "Delete");
+    expect(times(state)).toEqual([["Dana", "One first here Two second here", 0, 6], ["Dana", "Three third here", 6, 9]]);
+    expect(state.selection.from).toBe(placeCursor(state, "One first here Two second here", 14).selection.from);
+  });
+
+  it("at the end of a paragraph joins the first sentence of the next one, which keeps the speaker above", () => {
+    const source = [...danaSentences(), spokenSentence(4, "Sam", "Four from Sam", 9)];
+    const { state } = pressKey(placeCursor(editable(source), "Three third here", 16), "Delete");
+    expect(times(state).slice(-1)).toEqual([["Dana", "Three third here Four from Sam", 6, 12]]);
+    expect(state.doc.childCount).toBe(1);
+  });
+
+  it.each(["Delete", "Backspace"])("with %s uses the lowest start and the highest end, so the end is never before the start", (key) => {
+    const [first, second] = [spokenSentence(1, "Dana", "Late one", 5), spokenSentence(2, "Dana", "Early two", 2)];
+    const start = key === "Delete" ? placeCursor(editable([first, second]), "Late one", 8) : placeCursor(editable([first, second]), "Early two");
+    const { state } = pressKey(start, key);
+    expect(times(state)).toEqual([["Dana", "Late one Early two", 2, 7]]);
+  });
+});
+
+describe("typing over a selection, done in the document", () => {
+  it("ends a selection that stops at the very start of the next sentence with the sentence it covers", () => {
+    const start = placeCursor(editable(danaSentences()), "One first here", 4, "Two second here", 0);
+    const { state } = pressKey(start, "x");
+    const { $from, $to } = state.selection;
+    expect([$from.parent.textContent, $to.parent.textContent, $to.parentOffset]).toEqual(["One first here", "One first here", 14]);
+  });
+
+  it("replaces a selection across two sentences and keeps the later end time", () => {
+    const view = new EditorView(document.createElement("div"), {
+      state: placeCursor(editable(danaSentences()), "One first here", 4, "Two second here", 4),
+    });
+    const event = new InputEvent("beforeinput", { inputType: "insertText", data: "x", cancelable: true });
+    view.dom.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const [first] = extractSegmentsFromDoc(view.state.doc);
+    expect([first.text, first.instances[0].startInSec, first.instances[0].endInSec]).toEqual(["One xsecond here", 0, 6]);
+    view.destroy();
   });
 });

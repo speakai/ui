@@ -45,4 +45,15 @@ describe("RadioGroup", () => {
     fireEvent.click(screen.getByText("Both"));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it.each([[undefined, 0], [true, 1]])("Enter on an option with submitOnEnter %s submits the form %s times", (submitOnEnter, times) => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <RadioGroup value="external" onChange={() => {}} options={options} submitOnEnter={submitOnEnter} />
+      </form>,
+    );
+    fireEvent.keyDown(screen.getByRole("radio", { name: "External calls only" }), { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(times);
+  });
 });
