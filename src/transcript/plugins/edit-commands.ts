@@ -49,8 +49,6 @@ function findAncestorOfType(
 export interface EditCommandOptions {
   /** A paragraph joined to another speaker's takes that speaker, on its sentences and words too. */
   joinKeepsSpeaker?: boolean;
-  /** Backspace puts a space between the two joined sentences when there is none. */
-  joinAddsSpace?: boolean;
   /** Mod-j also joins while caps lock is on. */
   joinWithCapsLock?: boolean;
 }
@@ -238,7 +236,7 @@ export function duplicateParagraphCommand(
 export function handleBackspaceKey(
   state: EditorState,
   dispatch?: (tr: Transaction) => void,
-  { joinKeepsSpeaker = false, joinAddsSpace = false }: EditCommandOptions = {}
+  { joinKeepsSpeaker = false }: EditCommandOptions = {}
 ): boolean {
   const { selection, schema } = state;
 
@@ -294,8 +292,9 @@ export function handleBackspaceKey(
   if (dispatch) {
     const tr = state.tr;
     const joinedText = sentenceNode.textContent;
+    // A space between the two joined sentences, unless there is one or the script uses none.
     const joinSpace = (previous: PMNode) =>
-      joinAddsSpace && needsJoinSpace(previous.textContent, joinedText) ? [schema.text(" ")] : [];
+      needsJoinSpace(previous.textContent, joinedText) ? [schema.text(" ")] : [];
 
     // Case 1: merge with previous sentence in the same block.
     if (sentenceIndexInBlock > 0) {

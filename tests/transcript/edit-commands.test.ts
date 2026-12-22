@@ -916,7 +916,7 @@ describe("Backspace at the start of a later sentence of a paragraph", () => {
   const source = [segment(1, "Ana", "One."), segment(2, "Ben", "Two."), segment(3, "Ben", "Three."), segment(4, "Ben", "Four.")];
 
   it("joins the sentence before it, keeping every word and the rest of the paragraph", () => {
-    const { paragraphs, state, undoRestores } = pressBeforeThree(source, { joinAddsSpace: true });
+    const { paragraphs, state, undoRestores } = pressBeforeThree(source);
     expect(paragraphs).toEqual([["One."], ["Two. Three.", "Four."]]);
     const [, joined] = extractSegmentsFromDoc(state.doc);
     expect(joined.entities?.map((word) => word.text)).toEqual(words("Two. Three."));
@@ -925,7 +925,7 @@ describe("Backspace at the start of a later sentence of a paragraph", () => {
   });
 
   it("does the same in the first paragraph", () => {
-    expect(pressBeforeThree(source.slice(1)).paragraphs).toEqual([["Two.Three.", "Four."]]);
+    expect(pressBeforeThree(source.slice(1)).paragraphs).toEqual([["Two. Three.", "Four."]]);
   });
 });
 
@@ -939,9 +939,8 @@ describe("Ctrl+J with caps lock on", () => {
 });
 
 describe("the space where Backspace joins two sentences", () => {
-  it("is missing by default and added with joinAddsSpace", () => {
-    expect(join("Backspace").saved[0].text).toBe("Stop now.We agree.");
-    const { saved, undoRestores } = join("Backspace", { joinAddsSpace: true });
+  it("is added", () => {
+    const { saved, undoRestores } = join("Backspace");
     expect(saved[0].text).toBe("Stop now. We agree.");
     expect(saved[0].entities?.map((word) => word.text)).toEqual(["Stop", "now.", "We", "agree."]);
     expect(undoRestores()).toBe(true);
@@ -952,7 +951,7 @@ describe("the space where Backspace joins two sentences", () => {
     ["the language has none", "はい。", "そうです。", "はい。そうです。"],
   ])("is not added when %s", (_name, first, second, joined) => {
     const plain = [segment(1, "Ana", first), segment(2, "Ben", second)].map((source) => ({ ...source, entities: undefined }));
-    expect(join("Backspace", { joinAddsSpace: true }, plain).saved[0].text).toBe(joined);
+    expect(join("Backspace", undefined, plain).saved[0].text).toBe(joined);
   });
 });
 
@@ -965,8 +964,8 @@ describe("Backspace at the start of a later sentence of a paragraph", () => {
   const withSam = [spokenSentence(1, "Sam", "Zero intro line", 0), ...danaSentences(3, 2)];
 
   it.each([
-    ["third", "Three third here", [["One first here", "Two second hereThree third here"]]],
-    ["second", "Two second here", [["One first hereTwo second here", "Three third here"]]],
+    ["third", "Three third here", [["One first here", "Two second here Three third here"]]],
+    ["second", "Two second here", [["One first here Two second here", "Three third here"]]],
   ])("joins the %s sentence to the one before it, and nothing is lost", (_name, text, [dana]) => {
     const start = placeCursor(editable(withSam), text);
     const { state } = pressKey(start, "Backspace");

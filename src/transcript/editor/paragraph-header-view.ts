@@ -14,8 +14,6 @@ export interface ParagraphHeaderOptions {
   playButtonWhileEditing?: boolean;
   /** Shift+Tab in the start field goes back to the control before it. Without this it goes to the end field, so the keyboard cannot leave the two fields backwards. Default false. */
   shiftTabLeavesTimeFields?: boolean;
-  /** Store a typed time as soon as the focus leaves both fields. Without this it waits 100 ms, and the time is lost when the paragraph is drawn again in that time. Default false. */
-  storeTimesOnBlur?: boolean;
 }
 
 export interface ParagraphHeaderCallbacks {
@@ -110,8 +108,8 @@ const TRASH_SVG = [
 const editableHeaders = new WeakMap<EditorView, Set<ParagraphHeaderNodeView>>();
 
 /**
- * Store times that are typed but not stored yet. A field stores its time 100 ms after it loses focus, so call this
- * before reading the document to save it.
+ * Store times that are typed but not stored yet. A field stores its time when the focus leaves it, so this is needed
+ * only for a save while a field still has the focus, such as a save key pressed in it.
  * @returns False when a field holds a time that cannot be stored; that field shows the error.
  */
 export function applyPendingTimes(view: EditorView): boolean {
@@ -137,14 +135,6 @@ export class ParagraphHeaderNodeView implements NodeView {
   private isEditingTimestamp = false;
   /** Timer id for the 5-second error auto-hide. */
   private errorHideTimer: ReturnType<typeof setTimeout> | null = null;
-  /**
-   * Set to true when Enter triggers a save; cleared after 150ms (after the
-   * 100ms blur-debounce window). Prevents saveOnBlur from firing a second
-   * save for the same Enter keystroke — one save, one undo step, per Enter.
-   */
-  private saveInProgress = false;
-  /** Raised by `applyTimes`, so a blur save that was already waiting does not store the same time again. */
-  private appliedCount = 0;
   /** Timer id for reverting the copy button's success/failure icon. */
   private copyFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
   /** Visually-hidden role="status" element announcing copy success/failure. */
@@ -402,40 +392,19 @@ export class ParagraphHeaderNodeView implements NodeView {
     endInput.addEventListener("keydown", (e: KeyboardEvent) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        // Guard: set saveInProgress so the blur-debounce that fires after
-        // endInput.blur() does not dispatch a second save for the same edit
-        // (one save, one undo step per Enter).
-        this.saveInProgress = true;
-        setTimeout(() => {
-          this.saveInProgress = false;
-        }, 150);
-        this.saveTimestamp(startInput.value, endInput.value);
+        // The blur after it finds the time stored, so this is one save and one undo step.
+        this.applyTimes();
         endInput.blur();
       }
     });
 
-    // Save on blur — 100ms debounce so tabbing start→end doesn't trigger save.
-    // Skip when saveInProgress is set (Enter already saved).
+    // Store the typed time as soon as the focus leaves both fields, so a save right after has it.
     const saveOnBlur = (event: FocusEvent) => {
-      if (this.options.storeTimesOnBlur) {
-        // The field stays the active element when only the window loses focus.
-        const isStillEditing = [event.relatedTarget, document.activeElement].some((el) => el === startInput || el === endInput);
-        // Browsers also fire blur while ProseMirror is removing this paragraph, when nothing can be stored.
-        const isInDocument = editableHeaders.get(this.view)?.has(this);
-        if (isInDocument && !isStillEditing && !this.saveInProgress) this.applyTimes();
-        return;
-      }
-      const { appliedCount } = this;
-      setTimeout(() => {
-        if (
-          !this.saveInProgress &&
-          appliedCount === this.appliedCount &&
-          document.activeElement !== startInput &&
-          document.activeElement !== endInput
-        ) {
-          this.saveTimestamp(startInput.value, endInput.value);
-        }
-      }, 100);
+      // The field stays the active element when only the window loses focus.
+      const isStillEditing = [event.relatedTarget, document.activeElement].some((el) => el === startInput || el === endInput);
+      // Browsers also fire blur while ProseMirror is removing this paragraph, when nothing can be stored.
+      const isInDocument = editableHeaders.get(this.view)?.has(this);
+      if (isInDocument && !isStillEditing) this.applyTimes();
     };
     startInput.addEventListener("blur", saveOnBlur);
     endInput.addEventListener("blur", saveOnBlur);
@@ -462,15 +431,14 @@ export class ParagraphHeaderNodeView implements NodeView {
     const shown = () => [this.node.attrs.start, this.node.attrs.end].map((time) => formatTimecode(Number(time) || 0));
     const [start, end] = shown();
     if (this.startInput.value === start && this.endInput.value === end) return true;
-    this.appliedCount++;
     if (!this.saveTimestamp(this.startInput.value, this.endInput.value)) return false;
     [this.startInput.value, this.endInput.value] = shown();
     return true;
   }
 
   /**
-   * Save the edited timestamp. Called on blur (debounced) and on Enter in the
-   * end-time input. Proportionally re-times child sentences and word marks in
+   * Save the edited timestamp. Called through `applyTimes` when the focus leaves
+   * the fields and on Enter in the end-time input. Proportionally re-times child sentences and word marks in
    * the same transaction so playback positions stay coherent.
    * Returns false when the time could not be stored.
    */

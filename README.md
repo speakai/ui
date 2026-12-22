@@ -2220,10 +2220,8 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 | `mediaKeymapOptions.jumpBackOnModJ` | `boolean` | `true` | Set `false` so Ctrl/Cmd+J only joins paragraphs |
 | `savedParagraphs` | `{ sentences: { id: number }[] }[]` | none | Rebuilds these paragraphs instead of grouping by speaker, pause and length. Keep its identity stable. `buildDocFromSegments(segments, { paragraphs })` takes the same list |
 | `editCommandOptions.joinKeepsSpeaker` | `boolean` | `false` | A paragraph joined to another speaker's takes that speaker, on its sentences and words too |
-| `editCommandOptions.joinAddsSpace` | `boolean` | `false` | Backspace puts a space between the two joined sentences |
 | `editCommandOptions.joinWithCapsLock` | `boolean` | `false` | Ctrl/Cmd+J also joins while caps lock is on |
 | `shiftTabLeavesTimeFields` | `boolean` | `false` | Shift+Tab in a start time field goes back to the control before it. Without it the keyboard cannot leave the two time fields backwards |
-| `storeTimesOnBlur` | `boolean` | `false` | Stores a typed paragraph time as soon as the focus leaves both time fields. Without it that happens 100 ms later, and the time is lost when the paragraph is drawn again in between |
 | `seekOnTextClick` | `boolean` | `true` | Set `false` so a click on the text only places the cursor. A play button then shows in the paragraph header while editing |
 
 The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.
@@ -2235,7 +2233,7 @@ Two classes beside `transcript-container` change the look, and are off until you
 | `transcript-container--clear-times` | Gives the time fields a full-strength focus ring (at least 3:1) and the refused-time message the danger text color (at least 4.5:1), in both themes |
 | `transcript-container--no-active-bar` | Leaves out the 2 px bar at the start of the sentence being played, which looks like a second text cursor. The tint and the marked word stay |
 
-A time field stores its time 100 ms after it loses focus, unless `storeTimesOnBlur` is on. Call `applyPendingTimes(view)` before you read the document to save it, or a quick click on Save stores the old time. It returns `false` when a field holds a time that cannot be stored.
+A time field stores its time as soon as the focus leaves both time fields. Call `applyPendingTimes(view)` before you read the document to save it while a field may still have the focus, such as for a save key pressed in it. It returns `false` when a field holds a time that cannot be stored.
 
 `extractSegmentsFromDoc(doc, options)` has three options, all off by default:
 

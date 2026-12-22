@@ -364,23 +364,14 @@ describe("ParagraphHeaderNodeView", () => {
     };
     const endTime = () => view.state.doc.firstChild!.attrs.end;
 
-    it("stores a typed time at once, in the field or just after leaving it, and the waiting save does not repeat it", () => {
-      vi.useFakeTimers();
+    it("stores a time typed in a field that still has the focus, once", () => {
       const end = typeEnd("00:30");
-      end.blur();
-      expect(endTime()).toBe(20);
       const dispatch = vi.spyOn(view, "dispatch");
       expect(applyPendingTimes(view)).toBe(true);
-      expect(endTime()).toBe(30);
-      vi.advanceTimersByTime(150);
-      vi.useRealTimers();
+      expect([endTime(), end.value]).toEqual([30, "00:00:30.000"]);
+      end.blur();
       expect(applyPendingTimes(view)).toBe(true);
       expect(dispatch).toHaveBeenCalledTimes(1);
-
-      end.focus();
-      end.value = "00:40";
-      applyPendingTimes(view);
-      expect([endTime(), end.value]).toEqual([40, "00:00:40.000"]);
     });
 
     it("says no and stores nothing when the time is not valid", () => {
@@ -412,12 +403,12 @@ describe("ParagraphHeaderNodeView", () => {
     expect([event.defaultPrevented, document.activeElement === end]).toEqual([goesToEnd, goesToEnd]);
   });
 
-  it.each([[undefined, false], [true, true]])("a typed time is stored at once on leaving the fields, storeTimesOnBlur %s: %s", (storeTimesOnBlur, atOnce) => {
+  it("stores a typed time on leaving both fields, not on going from one to the other", () => {
     mount = document.createElement("div");
     document.body.appendChild(mount);
     view = new EditorView(mount, {
       state: EditorState.create({ doc: buildTestDoc() }),
-      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true, { storeTimesOnBlur }),
+      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true),
     });
     const before = view.state.doc;
     const [start, end] = mount.querySelectorAll<HTMLInputElement>(".time-input");
@@ -427,16 +418,16 @@ describe("ParagraphHeaderNodeView", () => {
     expect(view.state.doc).toBe(before);
     end.value = "00:09";
     end.blur();
-    expect([view.state.doc.child(0).attrs.start, view.state.doc.child(0).attrs.end].join() === "1,9").toBe(atOnce);
+    expect([view.state.doc.child(0).attrs.start, view.state.doc.child(0).attrs.end]).toEqual([1, 9]);
   });
 
-  it("storeTimesOnBlur stores nothing when the browser fires blur because the paragraph is removed", () => {
+  it("stores nothing when the browser fires blur because the paragraph is removed", () => {
     mount = document.createElement("div");
     document.body.appendChild(mount);
     const [first, second] = [buildTestDoc().child(0), buildTestDoc(30, 40).child(0)];
     view = new EditorView(mount, {
       state: EditorState.create({ doc: transcriptSchema.node("doc", null, [first, second]) }),
-      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true, { storeTimesOnBlur: true }),
+      nodeViews: createTranscriptNodeViews(() => ({ onSeek: vi.fn() }), true),
     });
     const start = mount.querySelectorAll<HTMLInputElement>(".time-input")[2];
     start.value = "00:31";
@@ -775,5 +766,13 @@ describe("leaving a paragraph time field", () => {
     end.blur();
     vi.advanceTimersByTime(150);
     expect(sentences()).toEqual([[4, 8], [8, 12], [12, 16]]);
+  });
+
+  it("stores a typed time as soon as the field is left, so a save right after has it", () => {
+    const [, end] = open();
+    end.focus();
+    end.value = "00:12";
+    end.blur();
+    expect(sentences().at(-1)![1]).toBe(12);
   });
 });
