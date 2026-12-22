@@ -6,7 +6,8 @@ import type {
 import type { Node as PMNode } from "prosemirror-model";
 import type { Transaction } from "prosemirror-state";
 import { validateTimestampPair } from "../utils/entities";
-import { formatDuration, formatTimecode, toSeconds as parseTimeToSeconds } from "../utils/time";
+import { formatClock } from "@speakai/shared";
+import { formatTimecode, toSeconds as parseTimeToSeconds } from "../utils/time";
 import { speakerDisplayName, speakerHue } from "../utils/speaker";
 
 export interface ParagraphHeaderOptions {
@@ -767,7 +768,7 @@ export class ParagraphHeaderNodeView implements NodeView {
   private renderPlayButton(node: PMNode) {
     if (!this.timeBtn) return;
     const start = Number(node.attrs?.start ?? 0) || 0;
-    const formatted = formatDuration(start);
+    const formatted = formatClock(start);
     this.timeBtn.setAttribute("data-start", String(start));
     this.timeBtn.setAttribute("aria-label", `Play from ${formatted}`);
     this.timeBtn.replaceChildren(svgFromLiteral(PLAY_SVG));
