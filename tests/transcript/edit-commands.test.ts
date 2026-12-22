@@ -124,10 +124,10 @@ describe("handleBackspaceKey", () => {
     expect(result).toBe(false);
   });
 
-  it("W1 invalid ts — Case 2 merge aborts when validateTimestampPair fails", () => {
-    // First sentence endInSec === 0, second startInSec === 0 → invalid (start >= end for merged).
+  it("W1 invalid ts — Case 2 merge aborts when the times cannot be used", () => {
+    // A negative time is not a time in the recording.
     const state = makeEditorState([
-      { text: "Hello", speakerId: "spk1", startInSec: 0, endInSec: 0 },
+      { text: "Hello", speakerId: "spk1", startInSec: -1, endInSec: 0 },
       { text: "World", speakerId: "spk1", startInSec: 0, endInSec: 0 },
     ]);
     const stateWithCursor = setCursor(state, 1, 0);
@@ -244,9 +244,9 @@ describe("handleBackspaceKey", () => {
   });
 
   it("W1 Case 1 invalid timestamp — abort returns true (no-op, baseKeymap blocked)", () => {
-    // Both sentences have endInSec === 0, so mergedStartTime(0) >= mergedEndTime(0) → invalid.
+    // A negative time is not a time in the recording.
     const state = makeTwoSentenceBlockState({
-      s1Start: 0, s1End: 0,
+      s1Start: -1, s1End: 0,
       s2Start: 0, s2End: 0,
     });
     const stateWithCursor = setCursor(state, 1, 0);
@@ -1063,5 +1063,51 @@ describe("Enter in a sentence whose start and end are equal", () => {
       ["same", 2, 2],
       ["time here", 2, 2],
     ]);
+  });
+});
+
+describe("Delete at the end of a sentence", () => {
+  const times = (state: EditorState) =>
+    extractSegmentsFromDoc(state.doc).map(({ speakerId, text, instances: [time] }) => [speakerId, text, time.startInSec, time.endInSec]);
+
+  it("joins the next sentence of the paragraph to it", () => {
+    const { state } = pressKey(placeCursor(editable(danaSentences()), "One first here", 14), "Delete");
+    expect(times(state)).toEqual([["Dana", "One first here Two second here", 0, 6], ["Dana", "Three third here", 6, 9]]);
+    expect(state.selection.from).toBe(placeCursor(state, "One first here Two second here", 14).selection.from);
+  });
+
+  it("at the end of a paragraph joins the first sentence of the next one, which keeps the speaker above", () => {
+    const source = [...danaSentences(), spokenSentence(4, "Sam", "Four from Sam", 9)];
+    const { state } = pressKey(placeCursor(editable(source), "Three third here", 16), "Delete");
+    expect(times(state).slice(-1)).toEqual([["Dana", "Three third here Four from Sam", 6, 12]]);
+    expect(state.doc.childCount).toBe(1);
+  });
+
+  it.each(["Delete", "Backspace"])("with %s uses the lowest start and the highest end, so the end is never before the start", (key) => {
+    const [first, second] = [spokenSentence(1, "Dana", "Late one", 5), spokenSentence(2, "Dana", "Early two", 2)];
+    const start = key === "Delete" ? placeCursor(editable([first, second]), "Late one", 8) : placeCursor(editable([first, second]), "Early two");
+    const { state } = pressKey(start, key);
+    expect(times(state)).toEqual([["Dana", "Late one Early two", 2, 7]]);
+  });
+});
+
+describe("typing over a selection, done in the document", () => {
+  it("ends a selection that stops at the very start of the next sentence with the sentence it covers", () => {
+    const start = placeCursor(editable(danaSentences()), "One first here", 4, "Two second here", 0);
+    const { state } = pressKey(start, "x");
+    const { $from, $to } = state.selection;
+    expect([$from.parent.textContent, $to.parent.textContent, $to.parentOffset]).toEqual(["One first here", "One first here", 14]);
+  });
+
+  it("replaces a selection across two sentences and keeps the later end time", () => {
+    const view = new EditorView(document.createElement("div"), {
+      state: placeCursor(editable(danaSentences()), "One first here", 4, "Two second here", 4),
+    });
+    const event = new InputEvent("beforeinput", { inputType: "insertText", data: "x", cancelable: true });
+    view.dom.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    const [first] = extractSegmentsFromDoc(view.state.doc);
+    expect([first.text, first.instances[0].startInSec, first.instances[0].endInSec]).toEqual(["One xsecond here", 0, 6]);
+    view.destroy();
   });
 });

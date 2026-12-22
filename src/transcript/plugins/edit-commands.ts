@@ -5,6 +5,7 @@
  * - Mod-j          → merge current paragraph_container with previous (unconditional)
  * - Mod-Shift-d    → duplicate current paragraph_container, place after, move cursor
  * - Backspace      → merge sentence/paragraph at sentence boundary
+ * - Delete         → at the end of a sentence, merge the next sentence or paragraph into it
  * - Enter          → split sentence at cursor, creating a new paragraph_container
  * - Tab            → jump cursor to next sentence
  *
@@ -82,6 +83,15 @@ function needsJoinSpace(before: string, after: string): boolean {
   const edges = before.slice(-1) + after.slice(0, 1);
   return before !== "" && after !== "" && !/\s/.test(edges) && !NO_SPACE_SCRIPT.test(edges);
 }
+
+/** Two joined sentences or blocks take the lowest start and the highest end, so the end is never before the start. */
+function joinedTimes(first: PMNode, second: PMNode): [start: number, end: number] {
+  const time = (node: PMNode, name: "start" | "end") => seconds(node.attrs[`${name}InSec`] ?? node.attrs[`${name}Time`]);
+  return [Math.min(time(first, "start"), time(second, "start")), Math.max(time(first, "end"), time(second, "end"))];
+}
+
+/** A join keeps a sentence without length, but not times that cannot be read. */
+const canJoin = (start: number, end: number) => Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end >= start;
 
 // ── Commands ──────────────────────────────────────────────────────
 
@@ -300,10 +310,9 @@ export function handleBackspaceKey(
       const prevSentenceNode = parentBlock.child(sentenceIndexInBlock - 1);
       const prevSentencePos = sentencePos - prevSentenceNode.nodeSize;
 
-      const mergedStartTime = prevSentenceNode.attrs.startInSec ?? 0;
-      const mergedEndTime = sentenceNode.attrs.endInSec ?? 0;
+      const [mergedStartTime, mergedEndTime] = joinedTimes(prevSentenceNode, sentenceNode);
 
-      if (!validateTimestampPair(mergedStartTime, mergedEndTime)) {
+      if (!canJoin(mergedStartTime, mergedEndTime)) {
         // invalid timestamps — claim the key, no-op (do not let baseKeymap merge unchecked)
         return true;
       }
@@ -323,7 +332,7 @@ export function handleBackspaceKey(
 
       const mergedSentenceNode = schema.node(
         "sentence",
-        { ...prevSentenceNode.attrs, endInSec: mergedEndTime > 0 ? mergedEndTime : prevSentenceNode.attrs.endInSec },
+        { ...prevSentenceNode.attrs, startInSec: mergedStartTime, endInSec: mergedEndTime },
         [...prevTextNodes, ...joinSpace(prevSentenceNode), ...currentTextNodes],
       );
 
@@ -358,10 +367,9 @@ export function handleBackspaceKey(
     const prevBlock = prevParagraphNode.child(prevBlockIndex);
     const lastSentenceInPrevBlock = prevBlock.child(prevBlock.childCount - 1);
 
-    const mergedStartTime = lastSentenceInPrevBlock.attrs.startInSec ?? 0;
-    const mergedEndTime = sentenceNode.attrs.endInSec ?? 0;
+    const [mergedStartTime, mergedEndTime] = joinedTimes(lastSentenceInPrevBlock, sentenceNode);
 
-    if (!validateTimestampPair(mergedStartTime, mergedEndTime)) {
+    if (!canJoin(mergedStartTime, mergedEndTime)) {
       // invalid timestamps — claim the key, no-op (do not let baseKeymap merge unchecked)
       return true;
     }
@@ -381,7 +389,7 @@ export function handleBackspaceKey(
 
     const mergedSentenceNode = schema.node(
       "sentence",
-      { ...lastSentenceInPrevBlock.attrs, endInSec: mergedEndTime },
+      { ...lastSentenceInPrevBlock.attrs, startInSec: mergedStartTime, endInSec: mergedEndTime },
       [...prevTextNodes, ...joinSpace(lastSentenceInPrevBlock), ...currentTextNodes],
     );
 
@@ -420,11 +428,8 @@ export function handleBackspaceKey(
       return false;
     }
 
-    // Recompute timing attrs on the merged block and paragraph.
-    const mergedBlockStart = typeof newBlock.attrs.startInSec === "number"
-      ? newBlock.attrs.startInSec
-      : parseFloat(newBlock.attrs.startInSec || "0");
-    const mergedBlockEnd = mergedEndTime;
+    // Recompute timing attrs on the merged block and paragraph: the lowest start and the highest end of both blocks.
+    const [mergedBlockStart, mergedBlockEnd] = joinedTimes(prevBlock, parentBlock);
 
     const finalBlock = schema.node("transcript_block", {
       ...newBlock.attrs,
@@ -484,6 +489,72 @@ export function handleBackspaceKey(
     }
   }
 
+  return true;
+}
+
+/**
+ * Handle Delete at the end of a sentence: the same join as Backspace at the start of the next sentence, inside the
+ * paragraph or, at its end, with the first sentence of the next paragraph. The cursor stays where it was.
+ */
+export function handleDeleteKey(
+  state: EditorState,
+  dispatch?: (tr: Transaction) => void,
+  options: EditCommandOptions = {}
+): boolean {
+  const { selection } = state;
+  if (!selection.empty) return false;
+  const { $from } = selection;
+  if ($from.parent.type.name !== "sentence" || $from.parentOffset !== $from.parent.content.size) return false;
+  let next: number | null = null;
+  state.doc.nodesBetween($from.after(), state.doc.content.size, (node, pos) => {
+    if (next !== null) return false;
+    if (node.type.name === "sentence") next = pos + 1;
+    return true;
+  });
+  // At the end of the text there is nothing to join, and the default Delete would join blocks it must not.
+  if (next === null) return true;
+  const atNext = state.apply(state.tr.setSelection(TextSelection.create(state.doc, next)));
+  return handleBackspaceKey(atNext, dispatch, options);
+}
+
+/**
+ * A selected sentence often ends, unseen, before the first letter of the next one. Typing over that would pull the next
+ * sentence in, so the selection ends with the last one it really covers.
+ */
+function trimSelection(view: EditorView): void {
+  const { $from, $to, empty } = view.state.selection;
+  if (empty || $to.parentOffset !== 0 || $from.sameParent($to) || $to.depth < 2) return;
+  const end = TextSelection.findFrom(view.state.doc.resolve($to.before(2)), -1, true)?.$head;
+  if (end && end.pos > $from.pos) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, $from.pos, end.pos)));
+}
+
+/**
+ * Typing over a selection, deleting, and spelling corrections, done in the document instead of by the browser.
+ * A browser that empties a sentence also removes its element, and the next sentence would then be read as part of it.
+ */
+function applyInput(view: EditorView, event: InputEvent): boolean {
+  if (!view.editable || view.composing || !event.cancelable) return false;
+  const isDelete = event.inputType.startsWith("delete");
+  const isCorrection = event.inputType === "insertReplacementText";
+  if (!isDelete && !isCorrection && event.inputType !== "insertText") return false;
+
+  trimSelection(view);
+  const { $from, $to, empty } = view.state.selection;
+  if (!$from.parent.isTextblock) return false;
+  // Plain typing is the browser's: nothing can be lost there, and it is the fastest.
+  if (empty && !isDelete && !isCorrection && $from.parent.content.size > 0) return false;
+
+  let [from, to] = [$from.pos, $to.pos];
+  if (empty && (isDelete || isCorrection)) {
+    const [range] = event.getTargetRanges?.() ?? [];
+    if (!range) return false;
+    const inSentence = (pos: number) => Math.min($from.end(), Math.max($from.start(), pos));
+    from = inSentence(view.posAtDOM(range.startContainer, range.startOffset));
+    to = inSentence(view.posAtDOM(range.endContainer, range.endOffset));
+  }
+  const text = isDelete ? "" : (event.data ?? event.dataTransfer?.getData("text/plain") ?? "");
+  event.preventDefault();
+  if (from !== to || text) view.dispatch((text ? view.state.tr.insertText(text, from, to) : view.state.tr.delete(from, to)).scrollIntoView());
   return true;
 }
 
@@ -1027,8 +1098,18 @@ export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
   return new Plugin({
     appendTransaction: (transactions, _oldState, newState) => keepEndTimes(transactions, newState),
     props: {
+      handleDOMEvents: {
+        beforeinput: (view: EditorView, event: Event) => applyInput(view, event as InputEvent),
+        // Composed text cannot be held back, so what it replaces goes first.
+        compositionstart(view: EditorView) {
+          trimSelection(view);
+          if (view.editable && !view.state.selection.empty) view.dispatch(view.state.tr.deleteSelection());
+          return false;
+        },
+      },
       handleKeyDown(view: EditorView, event: KeyboardEvent) {
         if (!view.editable) return false;
+        if (!isMod(event) && (event.key.length === 1 || ["Backspace", "Delete", "Enter"].includes(event.key))) trimSelection(view);
 
         const { state, dispatch } = view;
 
@@ -1049,6 +1130,11 @@ export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
           return handleBackspaceKey(state, dispatch, options);
         }
 
+        // Delete at the end of a sentence → join the next one to it
+        if (!isMod(event) && !event.shiftKey && !event.altKey && event.key === "Delete") {
+          return handleDeleteKey(state, dispatch, options);
+        }
+
         // Enter → split sentence
         if (!isMod(event) && !event.shiftKey && event.key === "Enter") {
           return handleEnterKey(state, dispatch);
@@ -1064,6 +1150,7 @@ export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
       },
       handlePaste(view: EditorView, event: ClipboardEvent, slice: Slice) {
         if (!view.editable) return false;
+        trimSelection(view);
         const text = event.clipboardData?.getData("text/plain") || slice.content.textBetween(0, slice.content.size, "\n", " ");
         insertPlain(view, text);
         return true;

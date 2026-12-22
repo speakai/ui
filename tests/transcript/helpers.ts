@@ -10,8 +10,8 @@
  * getDocShape(state) — returns a plain-object representation of the doc for assertions.
  */
 
-import { EditorState, TextSelection, type Transaction } from "prosemirror-state";
-import type { EditorView } from "prosemirror-view";
+import { EditorState, TextSelection } from "prosemirror-state";
+import { EditorView } from "prosemirror-view";
 import { transcriptSchema } from "../../src/transcript/schema";
 import { createEditCommandsPlugin } from "../../src/transcript/plugins/edit-commands";
 
@@ -365,18 +365,12 @@ export function placeCursor(state: EditorState, text: string, offset = 0, toText
   return state.apply(state.tr.setSelection(TextSelection.create(state.doc, from, to)));
 }
 
-/** A stand-in for the view: presses a key through the plugins in their order, as the browser would. */
+/** Presses a key in a view of the state, through the plugins in their order, as the browser would. */
 export function pressKey(state: EditorState, key: string, init: KeyboardEventInit = {}) {
-  let current = state;
-  const view = {
-    editable: true,
-    get state() { return current; },
-    dispatch(tr: Transaction) { current = current.apply(tr); },
-    someProp() { return undefined; },
-  } as unknown as EditorView;
+  const view = new EditorView(document.createElement("div"), { state });
   const event = new KeyboardEvent("keydown", { key, cancelable: true, ...init });
-  current.plugins.some((plugin) => plugin.props.handleKeyDown?.call(plugin as never, view, event));
-  return { state: current, view };
+  view.someProp("handleKeyDown", (handle) => handle(view, event));
+  return { state: view.state, view };
 }
 
 /** Each paragraph as its speaker and the text of its sentences. */
