@@ -999,3 +999,19 @@ describe("deleting from one sentence into the next", () => {
     expect(times(state)).toEqual([["One xsecond here", 0, 6], ["Three third here", 6, 9]]);
   });
 });
+
+describe("Enter inside a word", () => {
+  it("ends the first half where the second starts, in the sentences and in the word times", () => {
+    const { state } = pressKey(placeCursor(editable(danaSentences()), "Two second here", 6), "Enter");
+    const saved = extractSegmentsFromDoc(state.doc);
+    const range = ({ startInSec, endInSec }: { startInSec: number; endInSec: number }) => [startInSec, endInSec];
+    const [first, second] = saved.filter(({ text }) => text === "Two se" || text === "cond here");
+    // "se" is 2 of the 6 letters of "second", spoken from 4 to 5
+    const middle = 4.333;
+    expect(range(first.instances[0])).toEqual([3, middle]);
+    expect(range(second.instances[0])).toEqual([middle, 6]);
+    expect(range(first.entities!.at(-1)!.instances as never)).toEqual([4, middle]);
+    expect(range(second.entities![0].instances as never)).toEqual([middle, 5]);
+    expect([state.doc.child(0).attrs.end, state.doc.child(1).attrs.start]).toEqual([middle, middle]);
+  });
+});

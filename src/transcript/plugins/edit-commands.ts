@@ -860,9 +860,48 @@ export function handleEnterKey(
   } catch {
     // Fallback to end of document on stale position.
   }
+  shareSplitWord(tr);
 
   dispatch(tr.scrollIntoView());
   return true;
+}
+
+/**
+ * A split inside a word leaves both halves with the time of the whole word, so the paragraphs overlap. This shares
+ * that time by letters. Expects the cursor at the start of the second paragraph.
+ */
+function shareSplitWord(tr: Transaction): void {
+  const { $from } = tr.selection;
+  if ($from.depth < 3 || $from.index(0) === 0) return;
+  const { doc } = tr;
+  const secondPos = $from.before(1);
+  const first = doc.child($from.index(0) - 1);
+  const second = doc.child($from.index(0));
+  // The last text of the first paragraph and the first of the second, each with its place.
+  const lastNode = first.lastChild?.lastChild?.lastChild;
+  const firstNode = second.firstChild?.firstChild?.firstChild;
+  if (!lastNode?.isText || !firstNode?.isText) return;
+  const lastPos = secondPos - 3 - lastNode.nodeSize;
+  const firstPos = secondPos + 3;
+  const wordOf = (node: PMNode) => node.marks.find(({ type }) => type.name === "word");
+  const [left, right] = [wordOf(lastNode), wordOf(firstNode)];
+  if (!left || !right || left.attrs.startInSec !== right.attrs.startInSec || left.attrs.endInSec !== right.attrs.endInSec) return;
+
+  const [start, end] = [seconds(left.attrs.startInSec), seconds(left.attrs.endInSec)];
+  const [before, after] = [lastNode.nodeSize, firstNode.nodeSize];
+  const middle = Math.round((start + ((end - start) * before) / (before + after)) * 1000) / 1000;
+  // Word marks may lie over each other, so a new one does not take the place of the old one by itself.
+  tr.removeMark(lastPos, lastPos + before, left).addMark(lastPos, lastPos + before, left.type.create({ ...left.attrs, endInSec: middle }));
+  tr.removeMark(firstPos, firstPos + after, right).addMark(firstPos, firstPos + after, right.type.create({ ...right.attrs, startInSec: middle }));
+  const set = (pos: number, attrs: object) => tr.setNodeMarkup(pos, undefined, { ...tr.doc.nodeAt(pos)!.attrs, ...attrs });
+  const firstParagraphPos = secondPos - first.nodeSize;
+  const lastBlockPos = secondPos - 1 - first.lastChild!.nodeSize;
+  set(firstParagraphPos, { end: middle });
+  set(lastBlockPos, { endInSec: middle, endTime: middle });
+  set(secondPos - 2 - first.lastChild!.lastChild!.nodeSize, { endInSec: middle });
+  set(secondPos, { start: middle });
+  set(secondPos + 1, { startInSec: middle, startTime: middle });
+  set(secondPos + 2, { startInSec: middle });
 }
 
 /** Jump cursor to the start of the next sentence. */
