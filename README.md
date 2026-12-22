@@ -2221,7 +2221,6 @@ function TranscriptEditor({ segments, currentTime, onSeek, onSkipBack, onSkipFor
 | `savedParagraphs` | `{ sentences: { id: number }[] }[]` | none | Rebuilds these paragraphs instead of grouping by speaker, pause and length. Keep its identity stable. `buildDocFromSegments(segments, { paragraphs })` takes the same list |
 | `editCommandOptions.joinKeepsSpeaker` | `boolean` | `false` | A paragraph joined to another speaker's takes that speaker, on its sentences and words too |
 | `editCommandOptions.joinAddsSpace` | `boolean` | `false` | Backspace puts a space between the two joined sentences |
-| `editCommandOptions.joinWithinParagraph` | `boolean` | `false` | Backspace before a later sentence of a paragraph joins the sentence before it. Without it the paragraph above is joined and the sentences between are removed |
 | `editCommandOptions.joinWithCapsLock` | `boolean` | `false` | Ctrl/Cmd+J also joins while caps lock is on |
 | `timesMoveWholeParagraph` | `boolean` | `false` | A new paragraph time moves every sentence and word in proportion, and leaving a time field unchanged changes nothing. Without it the first sentence takes the whole time |
 | `shiftTabLeavesTimeFields` | `boolean` | `false` | Shift+Tab in a start time field goes back to the control before it. Without it the keyboard cannot leave the two time fields backwards |

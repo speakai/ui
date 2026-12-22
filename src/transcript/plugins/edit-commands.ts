@@ -48,8 +48,6 @@ export interface EditCommandOptions {
   joinKeepsSpeaker?: boolean;
   /** Backspace puts a space between the two joined sentences when there is none. */
   joinAddsSpace?: boolean;
-  /** Backspace before a later sentence joins the one before it. Without this it joins the paragraph above and loses the sentences between. */
-  joinWithinParagraph?: boolean;
   /** Mod-j also joins while caps lock is on. */
   joinWithCapsLock?: boolean;
 }
@@ -229,15 +227,15 @@ export function duplicateParagraphCommand(
  * Port of Angular enhancedKeymap Backspace (transcript-editor.service.ts:604-821).
  * Two cases:
  *   Case 1 — sentenceIndexInBlock > 0: merge with previous sibling sentence in same block.
- *   Case 2 — sentenceIndexInBlock === 0: merge first sentence of block into last sentence of
- *             previous paragraph_container (collapsing to a single block per Angular :797-799).
+ *   Case 2 — sentenceIndexInBlock === 0: merge first sentence of block into the last sentence of the
+ *             block before it in the same paragraph, or, for the first block, of the paragraph above.
  *
  * view.editable is checked at the call site in handleKeyDown.
  */
 export function handleBackspaceKey(
   state: EditorState,
   dispatch?: (tr: Transaction) => void,
-  { joinKeepsSpeaker = false, joinAddsSpace = false, joinWithinParagraph = false }: EditCommandOptions = {}
+  { joinKeepsSpeaker = false, joinAddsSpace = false }: EditCommandOptions = {}
 ): boolean {
   const { selection, schema } = state;
 
@@ -279,7 +277,8 @@ export function handleBackspaceKey(
   const parentBlock = $sentencePos.parent;
   const sentenceIndexInBlock = $sentencePos.index();
   const cursorBlockIndex = $sentencePos.index($sentencePos.depth - 1);
-  const staysInParagraph = joinWithinParagraph && cursorBlockIndex > 0;
+  // Before a later sentence of a paragraph, the sentence before it is joined, not the paragraph above.
+  const staysInParagraph = cursorBlockIndex > 0;
 
   // For Case 2 (first sentence in block), check that a previous paragraph exists.
   // This check is surfaced before dispatch so probes also return false correctly.
