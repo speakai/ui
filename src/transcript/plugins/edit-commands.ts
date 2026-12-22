@@ -20,6 +20,8 @@ import { stripAnchorMarks } from "./labels";
 
 // ── Helpers ───────────────────────────────────────────────────────
 
+const seconds = (value: unknown) => Number(value) || 0;
+
 function isMod(event: KeyboardEvent) {
   return event.metaKey || event.ctrlKey;
 }
@@ -907,10 +909,49 @@ function jumpToNextSentenceCommand(
   return true;
 }
 
+/**
+ * Text deleted from one sentence into a later one leaves one sentence that holds the end of the later one.
+ * It ends when that one did, in the sentence, its block and its paragraph.
+ */
+export function keepEndTimes(transactions: readonly Transaction[], newState: EditorState): Transaction | null {
+  let fixed: Transaction | null = null;
+  // An undo needs no care: putting text back never joins two sentences, and a redo finds the end already right.
+  transactions.forEach((tr, trIndex) => {
+    tr.steps.forEach((_step, stepIndex) => {
+      const before = tr.docs[stepIndex];
+      tr.mapping.maps[stepIndex].forEach((from, to) => {
+        const $from = before.resolve(from);
+        const $to = before.resolve(to);
+        if ($from.depth < 3 || $to.depth < 3 || $from.before(2) === $to.before(2)) return;
+        let pos = tr.mapping.slice(stepIndex + 1).map($from.before(2));
+        for (const later of transactions.slice(trIndex + 1)) pos = later.mapping.map(pos);
+        // Setting attributes moves nothing, so a place in the new state is a place in the fix too.
+        const doc = fixed?.doc ?? newState.doc;
+        const block = doc.nodeAt(pos);
+        if (block?.type.name !== "transcript_block") return;
+        const endInSec = seconds($to.node(2).attrs.endInSec);
+        if (seconds(block.attrs.endInSec) >= endInSec) return;
+        fixed ??= newState.tr;
+        fixed.setNodeMarkup(pos, undefined, { ...block.attrs, endInSec, endTime: endInSec });
+        const sentencePos = pos + 1 + block.content.size - (block.lastChild?.nodeSize ?? 0);
+        const sentence = fixed.doc.nodeAt(sentencePos);
+        if (sentence?.type.name === "sentence" && seconds(sentence.attrs.endInSec) < endInSec) {
+          fixed.setNodeMarkup(sentencePos, undefined, { ...sentence.attrs, endInSec });
+        }
+        const $pos = fixed.doc.resolve(pos);
+        const paragraph = $pos.parent;
+        fixed.setNodeMarkup($pos.before(), undefined, { ...paragraph.attrs, end: Math.max(seconds(paragraph.attrs.end), endInSec) });
+      });
+    });
+  });
+  return fixed;
+}
+
 // ── Plugin ────────────────────────────────────────────────────────
 
 export function createEditCommandsPlugin(options: EditCommandOptions = {}) {
   return new Plugin({
+    appendTransaction: (transactions, _oldState, newState) => keepEndTimes(transactions, newState),
     props: {
       handleKeyDown(view: EditorView, event: KeyboardEvent) {
         if (!view.editable) return false;

@@ -979,3 +979,23 @@ describe("Backspace at the start of a later sentence of a paragraph", () => {
     expect(saved.slice(1).every((item) => item.speakerId === "Dana")).toBe(true);
   });
 });
+
+describe("deleting from one sentence into the next", () => {
+  const times = (state: EditorState) =>
+    extractSegmentsFromDoc(state.doc).map(({ text, instances: [time] }) => [text, time.startInSec, time.endInSec]);
+  const selected = () => placeCursor(editable(danaSentences()), "One first here", 4, "Two second here", 4);
+
+  it("with Delete, ends the sentence that is left where its last word ends", () => {
+    const start = selected();
+    const { state, view } = pressKey(start, "Delete");
+    expect(times(state)).toEqual([["One second here", 0, 6], ["Three third here", 6, 9]]);
+    expect(state.doc.firstChild!.attrs).toMatchObject({ start: 0, end: 9 });
+    expect(undo(view.state, view.dispatch) && view.state.doc.eq(start.doc)).toBe(true);
+  });
+
+  it("by typing over it, does the same", () => {
+    const start = selected();
+    const state = start.apply(start.tr.insertText("x"));
+    expect(times(state)).toEqual([["One xsecond here", 0, 6], ["Three third here", 6, 9]]);
+  });
+});
