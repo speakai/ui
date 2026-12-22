@@ -123,7 +123,7 @@ describe("handleBackspaceKey", () => {
     expect(result).toBe(false);
   });
 
-  it("W1 invalid ts — Case 2 merge aborts when the times cannot be used", () => {
+  it("W1 invalid ts: Case 2 merge aborts when the times cannot be used", () => {
     // A negative time is not a time in the recording.
     const state = makeEditorState([
       { text: "Hello", speakerId: "spk1", startInSec: -1, endInSec: 0 },
@@ -437,7 +437,7 @@ describe("handleEnterKey", () => {
     expect(result).toBe(false);
   });
 
-  it("W3 Enter abort — claims the key and changes nothing when the sentence ends before it starts", () => {
+  it("W3 Enter abort: claims the key and changes nothing when the sentence ends before it starts", () => {
     const state = makeEditorState([
       {
         text: "Hello world",

@@ -228,8 +228,8 @@ export function duplicateParagraphCommand(
  *
  * Port of Angular enhancedKeymap Backspace (transcript-editor.service.ts:604-821).
  * Two cases:
- *   Case 1 — sentenceIndexInBlock > 0: merge with previous sibling sentence in same block.
- *   Case 2 — sentenceIndexInBlock === 0: merge first sentence of block into the last sentence of the
+ *   Case 1, sentenceIndexInBlock > 0: merge with previous sibling sentence in same block.
+ *   Case 2, sentenceIndexInBlock === 0: merge first sentence of block into the last sentence of the
  *             block before it in the same paragraph, or, for the first block, of the paragraph above.
  *
  * view.editable is checked at the call site in handleKeyDown.
