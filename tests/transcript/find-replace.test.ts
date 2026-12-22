@@ -123,6 +123,26 @@ describe("a blank replacement", () => {
   });
 });
 
+describe("a blank replacement of a whole word", () => {
+  it.each([
+    ["in the middle", "so um yes", "so yes"],
+    ["at the start and the end of a sentence", "um no um", "no"],
+    ["twice in a row", "so um um yes", "so yes"],
+  ])("also takes away one space beside it, %s", (_name, text, left) => {
+    const view = open(text);
+    setSearchQuery(view, "um", false, false, true);
+    replaceAllMatches(view, "");
+    expect(texts(view)).toEqual([left]);
+  });
+
+  it("does the same for the current match", () => {
+    const view = open("so um yes");
+    setSearchQuery(view, "um");
+    replaceCurrentMatch(view, "");
+    expect(texts(view)).toEqual(["so yes"]);
+  });
+});
+
 it("replace all keeps the text after overlapping matches, and says how many it replaced", () => {
   const view = open("hahaha ok then", "next");
   setSearchQuery(view, "haha");

@@ -316,18 +316,35 @@ export function prevMatch(view: EditorView) {
 }
 
 /**
- * Replaces the range, or deletes it when `replacement` is blank (a text node cannot be empty).
+ * The match with one of the spaces around it, when removing it alone would leave two, or one at an edge of the
+ * sentence. `previousEnd` is where the match before it ends, so two matches do not both take the space between them.
+ */
+function withSpace(doc: PMNode, { from, to }: { from: number; to: number }, previousEnd: number): [from: number, to: number] {
+  const $from = doc.resolve(from);
+  const $to = doc.resolve(to);
+  if (!$from.sameParent($to)) return [from, to];
+  const isGap = (letter: string) => letter === "" || letter === " ";
+  const text = $from.parent.textContent;
+  const [before, after] = [text.charAt($from.parentOffset - 1), text.charAt($to.parentOffset)];
+  if (!isGap(before) || !isGap(after)) return [from, to];
+  if (after) return [from, to + 1];
+  return before && previousEnd < from ? [from - 1, to] : [from, to];
+}
+
+/**
+ * Replaces the match, or deletes it with a space beside it when `replacement` is blank (a text node cannot be empty).
  * The new text inherits the marks of the text it replaces.
  *
  * Word marks carry per-word timings and are the only source `extractWordEntities`
  * reads, so unmarked replacement text silently deletes that word's timing on save.
  */
-function replaceMatch(view: EditorView, tr: Transaction, { from, to }: { from: number; to: number }, replacement: string) {
-  if (!replacement) return tr.delete(from, to);
-  const marks = view.state.doc.nodeAt(from)?.marks ?? [];
-  return tr.replaceWith(from, to, view.state.schema.text(replacement, marks));
+function replaceMatch(tr: Transaction, match: { from: number; to: number }, replacement: string, previousEnd = 0) {
+  if (!replacement) return tr.delete(...withSpace(tr.doc, match, previousEnd));
+  const marks = tr.doc.nodeAt(match.from)?.marks ?? [];
+  return tr.replaceWith(match.from, match.to, tr.doc.type.schema.text(replacement, marks));
 }
 
+/** Replaces the current match. Matches in paragraphs the speaker filter hides are never current. */
 export function replaceCurrentMatch(view: EditorView, replacement: string) {
   const state = findReplacePluginKey.getState(view.state) as FindReplacePluginState | undefined;
   if (!state || state.currentMatchIndex < 0) return;
@@ -335,10 +352,14 @@ export function replaceCurrentMatch(view: EditorView, replacement: string) {
   const match = state.matches[state.currentMatchIndex];
   if (!match) return;
 
-  view.dispatch(replaceMatch(view, view.state.tr, match, replacement));
+  view.dispatch(replaceMatch(view.state.tr, match, replacement));
 }
 
-/** @returns How many matches were replaced, which is fewer than `getMatchCount` when matches overlap. */
+/**
+ * Replaces every match in one undo step, leaving out those in paragraphs the speaker filter hides, and the second of
+ * two that overlap.
+ * @returns How many matches were replaced, which is fewer than `getMatchCount` when matches overlap.
+ */
 export function replaceAllMatches(view: EditorView, replacement: string): number {
   const state = findReplacePluginKey.getState(view.state) as FindReplacePluginState | undefined;
   if (!state || state.matches.length === 0) return 0;
@@ -351,7 +372,9 @@ export function replaceAllMatches(view: EditorView, replacement: string): number
 
   // Replace from end to start to preserve positions
   const tr = view.state.tr;
-  for (const match of separate.reverse()) replaceMatch(view, tr, match, replacement);
+  for (let index = separate.length - 1; index >= 0; index--) {
+    replaceMatch(tr, separate[index], replacement, separate[index - 1]?.to ?? 0);
+  }
 
   view.dispatch(tr);
   return separate.length;

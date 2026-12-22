@@ -2224,7 +2224,7 @@ Editors that put the plugins together themselves, instead of using the hook, hav
 | `createTranscriptNodeViews(callbacks, true, options)` | `playButtonWhileEditing` | `false` | Shows a play button beside the paragraph time fields while editing |
 | `buildDocFromSegments(segments, options)` | `paragraphs` | none | Saved paragraphs, as `{ sentences: { id: number }[] }[]`, to rebuild instead of grouping by speaker, pause and length |
 
-The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. A blank replacement deletes the match.
+The hook also returns `wholeWord` and `setWholeWord` (off at first) for search; `setSearchQuery` takes it as its last argument. Whole word has no effect in Chinese, Japanese and Thai, which put no spaces between words. `replaceCurrentMatch` and `replaceAllMatches` keep these rules, so every editor replaces the same way: a match in a paragraph the speaker filter hides is not counted, visited or replaced; of two matches that overlap only the first is replaced; and a blank replacement deletes the match with one space beside it, so no double space is left.
 
 One class beside `transcript-container` changes the look, and is off until you add it:
 
