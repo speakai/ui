@@ -8,7 +8,7 @@
  */
 import { formatClock } from "@speakai/shared";
 
-export { timestampToSeconds, toSeconds } from "@speakai/shared";
+export { parseTranscriptTime, toSeconds } from "@speakai/shared";
 
 /**
  * Format seconds as HH:MM:SS.mmm for the transcript timestamp editor.

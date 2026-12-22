@@ -34,7 +34,7 @@ export type { ParagraphOptions, SavedParagraph, SegmentGroup } from "./transcrip
 export { transcriptTextRuns } from "./transcript/utils/text-runs";
 export type { TranscriptTextRun } from "./transcript/utils/text-runs";
 
-export { formatDuration, formatTimecode, timestampToSeconds, toSeconds } from "./transcript/utils/time";
+export { formatDuration, formatTimecode, parseTranscriptTime, toSeconds } from "./transcript/utils/time";
 
 export { formatTranscriptAsHtml, formatTranscriptAsText } from "./transcript/utils/copy-text";
 export type { TranscriptCopyOptions } from "./transcript/utils/copy-text";
