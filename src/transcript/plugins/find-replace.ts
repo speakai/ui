@@ -11,6 +11,7 @@ import type { Transaction, EditorState } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import type { Node as PMNode } from "prosemirror-model";
 import { speakerFilterPluginKey } from "./speaker-filter";
+import { NO_SPACE_SCRIPT } from "../utils/scripts";
 
 export const findReplacePluginKey = new PluginKey("findReplace");
 
@@ -65,10 +66,15 @@ function flatOffsetToDocPos({ runs }: FlatBlock, offset: number): number | null 
 
 const WORD_CHAR = /[\p{L}\p{N}\p{M}_]/u;
 
-/** A match edge counts as a word edge unless letters or digits run through it, so "(inaudible" and "Dana" in "Dana's" both match. */
+/**
+ * A match edge counts as a word edge unless letters or digits run through it, so "(inaudible" and "Dana" in "Dana's" both
+ * match. Chinese, Japanese and Thai put no spaces between words, so there every edge counts.
+ */
 function isWholeWord(text: string, start: number, end: number): boolean {
-  const runsThrough = (index: number) =>
-    WORD_CHAR.test(text.charAt(index - 1)) && WORD_CHAR.test(text.charAt(index));
+  const runsThrough = (index: number) => {
+    const [before, after] = [text.charAt(index - 1), text.charAt(index)];
+    return WORD_CHAR.test(before) && WORD_CHAR.test(after) && !NO_SPACE_SCRIPT.test(before + after);
+  };
   return !runsThrough(start) && !runsThrough(end);
 }
 

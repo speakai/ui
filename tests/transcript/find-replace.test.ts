@@ -153,6 +153,22 @@ describe("whole word", () => {
     expect(count(text, query, true)).toBe(expected);
   });
 
+  it.each([
+    ["Chinese", "我喜欢花园里的花", "花园"],
+    ["Japanese", "私は花見に行きます", "花見"],
+    ["Thai", "ฉันชอบสวนดอกไม้", "สวน"],
+  ])("finds a word in %s, which puts no spaces between words, with it on or off", (_name, text, query) => {
+    const counts = [true, false].map((wholeWord) => {
+      view?.destroy();
+      view = new EditorView(document.createElement("div"), {
+        state: EditorState.create({ doc: buildDocFromSegments([spokenSentence(1, "Dana", text, 0)]), plugins: [createFindReplacePlugin()] }),
+      });
+      setSearchQuery(view, query, false, false, wholeWord);
+      return getMatchCount(view).count;
+    });
+    expect(counts).toEqual([1, 1]);
+  });
+
   it("is not needed to search for an opening bracket", () => {
     expect(count("so (inaudible) then", "(inaudible")).toBe(1);
   });

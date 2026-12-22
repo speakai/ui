@@ -18,6 +18,7 @@ import type { EditorView } from "prosemirror-view";
 import { validateTimestampPair, splitTextNodesWithMarks } from "../utils/entities";
 import { maxParagraphId, maxSentenceId, parseNumericId } from "../utils/ids";
 import { stripAnchorMarks } from "./labels";
+import { NO_SPACE_SCRIPT } from "../utils/scripts";
 
 // ── Helpers ───────────────────────────────────────────────────────
 
@@ -76,8 +77,6 @@ function withSpeakerOf(kept: PMNode, blocks: readonly PMNode[]): PMNode[] {
 
 const sameSpeaker = (a: PMNode, b: PMNode) => String(a.attrs.speakerId ?? "") === String(b.attrs.speakerId ?? "");
 
-// Chinese, Japanese and Thai, with their full-width punctuation, put no space between sentences.
-const NO_SPACE_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\u3000-\u303f\uff00-\uffef]/u;
 
 function needsJoinSpace(before: string, after: string): boolean {
   const edges = before.slice(-1) + after.slice(0, 1);
