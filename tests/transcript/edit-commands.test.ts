@@ -6,6 +6,7 @@
  */
 
 import { afterEach, describe, it, expect, vi } from "vitest";
+import { Fragment, Slice } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
 import type { Transaction } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
@@ -1040,6 +1041,26 @@ describe("pasting and dropping", () => {
     view.someProp("handleDrop", (handle) => handle(view, new Event("drop") as DragEvent, slice, true));
     expect(paragraphTexts(view.state)).toEqual([["Dana", ["One here", "Two first second here", "Three third here"]]]);
   });
+
+  it.each([
+    ["a paragraph header", 0, [["Dana", "new words One first here", 0, 3], ["Dana", "Two second here", 3, 6], ["Dana", "Three third here", 6, 9]]],
+    ["below the last line", Infinity, [["Dana", "One first here", 0, 3], ["Dana", "Two second here", 3, 6], ["Dana", "Three third here new words", 6, 9]]],
+  ])("puts words dropped on %s into the nearest sentence", (_name, place, saved) => {
+    const view = open();
+    view.posAtCoords = () => ({ pos: Math.min(place, view.state.doc.content.size), inside: -1 });
+    const slice = new Slice(Fragment.from(view.state.schema.text("new words")), 0, 0);
+    view.someProp("handleDrop", (handle) => handle(view, new Event("drop") as DragEvent, slice, false));
+    expect(shape(view).saved).toEqual(saved);
+  });
+
+  it("cuts only the sentence a selection covers when it stops at the very start of the next one", () => {
+    const view = open();
+    view.dispatch(view.state.tr.setSelection(placeCursor(view.state, "One first here", 4, "Two second here", 0).selection));
+    view.dom.dispatchEvent(new Event("cut", { bubbles: true, cancelable: true }));
+    const { $from, $to } = view.state.selection;
+    expect([$from.parent.textContent, $to.parent.textContent]).not.toContain("Two second here");
+    expect(shape(view).saved.at(-2)).toEqual(["Dana", "Two second here", 3, 6]);
+  });
 });
 
 describe("Enter in a sentence whose start and end are equal", () => {
@@ -1099,6 +1120,21 @@ describe("typing over a selection, done in the document", () => {
     expect(event.defaultPrevented).toBe(true);
     const [first] = extractSegmentsFromDoc(view.state.doc);
     expect([first.text, first.instances[0].startInSec, first.instances[0].endInSec]).toEqual(["One xsecond here", 0, 6]);
+    view.destroy();
+  });
+
+  it("keeps the time of a word whose spelling is corrected", () => {
+    const view = new EditorView(document.createElement("div"), { state: placeCursor(editable(danaSentences()), "One first here", 5) });
+    const start = placeCursor(view.state, "One first here", 4).selection.from;
+    const [from, to] = [view.domAtPos(start), view.domAtPos(start + 5)];
+    const event = new InputEvent("beforeinput", { inputType: "insertReplacementText", data: "firsts", cancelable: true });
+    event.getTargetRanges = () => [{ startContainer: from.node, startOffset: from.offset, endContainer: to.node, endOffset: to.offset, collapsed: false }];
+    const before = extractSegmentsFromDoc(view.state.doc)[0].entities![1].instances;
+    view.dom.dispatchEvent(event);
+    const [first] = extractSegmentsFromDoc(view.state.doc);
+    expect(first.text).toBe("One firsts here");
+    expect(first.entities!.map(({ text }) => text)).toEqual(["One", "firsts", "here"]);
+    expect(first.entities![1].instances).toEqual(before);
     view.destroy();
   });
 });

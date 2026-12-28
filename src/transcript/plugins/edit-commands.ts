@@ -545,7 +545,13 @@ function applyInput(view: EditorView, event: InputEvent): boolean {
   }
   const text = isDelete ? "" : (event.data ?? event.dataTransfer?.getData("text/plain") ?? "");
   event.preventDefault();
-  if (from !== to || text) view.dispatch((text ? view.state.tr.insertText(text, from, to) : view.state.tr.delete(from, to)).scrollIntoView());
+  const { tr, doc, schema } = view.state;
+  if (from === to && !text) return true;
+  if (!text) tr.delete(from, to);
+  // A corrected word keeps its marks, because they hold its time.
+  else if (isCorrection && from < to) tr.replaceWith(from, to, schema.text(text, doc.nodeAt(from)?.marks));
+  else tr.insertText(text, from, to);
+  view.dispatch(tr.scrollIntoView());
   return true;
 }
 
@@ -1097,6 +1103,10 @@ export function createEditCommandsPlugin() {
           if (view.editable && !view.state.selection.empty) view.dispatch(view.state.tr.deleteSelection());
           return false;
         },
+        cut(view: EditorView) {
+          if (view.editable) trimSelection(view);
+          return false;
+        },
       },
       handleKeyDown(view: EditorView, event: KeyboardEvent) {
         if (!view.editable) return false;
@@ -1154,13 +1164,15 @@ export function createEditCommandsPlugin() {
           ? slice.content.textBetween(0, slice.content.size, " ", " ")
           : (event.dataTransfer?.getData("text/plain") ?? "");
         if (text.trim() === "") return true;
+        if (moved) trimSelection(view);
         const tr = view.state.tr;
         if (moved && !view.state.selection.empty) {
           const { from } = view.state.selection;
           tr.deleteSelection();
           tidySpaceAt(tr, tr.mapping.map(from));
         }
-        const pos = tr.mapping.map(at);
+        // A place outside the sentences, such as a paragraph header, becomes the nearest one inside.
+        const pos = TextSelection.near(tr.doc.resolve(tr.mapping.map(at))).head;
         insertPlain(view, spacedAt(tr, pos, text), tr, pos);
         return true;
       },
