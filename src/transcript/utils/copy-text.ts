@@ -3,6 +3,9 @@ import type { ITranscriptSegment } from "@speakai/shared";
 
 export type TranscriptCopyOptions = { includeSpeakers?: boolean; includeTimestamps?: boolean; groupBySpeaker?: boolean };
 
+// Stored transcripts can hold the number 0 as a speaker id.
+const hasSpeaker = ({ speakerId }: ITranscriptSegment) => String(speakerId ?? "") !== "";
+
 /** One output line: the timestamp and speaker label are set only when the options include them. */
 function buildTranscriptLines(
   segments: ITranscriptSegment[],
@@ -13,7 +16,7 @@ function buildTranscriptLines(
   const turns: { seg: ITranscriptSegment; text: string }[] = [];
   for (const seg of segments) {
     const last = turns[turns.length - 1];
-    if (includeSpeakers && groupBySpeaker && seg.speakerId && last && last.seg.speakerId === seg.speakerId) {
+    if (includeSpeakers && groupBySpeaker && hasSpeaker(seg) && last && last.seg.speakerId === seg.speakerId) {
       last.text = `${last.text} ${seg.text}`;
     } else {
       turns.push({ seg, text: seg.text });
@@ -22,7 +25,7 @@ function buildTranscriptLines(
 
   return turns.map(({ seg, text }) => ({
     timestamp: includeTimestamps && seg.instances?.[0] ? `[${seg.instances[0].start}]` : undefined,
-    speaker: includeSpeakers && seg.speakerId ? speakerDisplayName(seg.speakerId, seg.speaker?.name) : undefined,
+    speaker: includeSpeakers && hasSpeaker(seg) ? speakerDisplayName(seg.speakerId, seg.speaker?.name) : undefined,
     text,
   }));
 }

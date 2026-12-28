@@ -181,6 +181,12 @@ describe("formatTranscriptAsText", () => {
     });
     expect(result).toBe("Anonymous segment");
   });
+
+  it("names and groups a speaker whose stored id is the number 0", () => {
+    const speakerId = 0 as unknown as string;
+    const segments = [makeSegment({ text: "First.", speakerId }), makeSegment({ text: "Second.", speakerId })];
+    expect(formatTranscriptAsText(segments, { includeSpeakers: true, groupBySpeaker: true })).toBe("Alice: First. Second.");
+  });
 });
 
 // ---------------------------------------------------------------------------
