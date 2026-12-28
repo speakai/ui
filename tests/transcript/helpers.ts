@@ -11,6 +11,7 @@
  */
 
 import { EditorState, TextSelection } from "prosemirror-state";
+import { EditorView } from "prosemirror-view";
 import { transcriptSchema } from "../../src/transcript/schema";
 import { createEditCommandsPlugin } from "../../src/transcript/plugins/edit-commands";
 
@@ -316,4 +317,72 @@ export function getDocShape(state: EditorState): DocShape {
   });
 
   return { paragraphs };
+}
+
+/**
+ * A saved sentence with one word a second from `startInSec`, in the shape the server sends: `instances` is an
+ * array on the sentence and an object on each word, or the words load at 0 seconds.
+ */
+export function spokenSentence(id: number, speakerId: string, text: string, startInSec: number) {
+  const words = text.split(" ");
+  return {
+    id,
+    speakerId,
+    text,
+    confidence: 1,
+    speaker: { userId: speakerId, name: speakerId },
+    instances: [{ start: "", end: "", startInSec, endInSec: startInSec + words.length }],
+    entities: words.map((word, index) => ({
+      id: `${id}-${index}`,
+      text: word,
+      speakerId,
+      confidence: 1,
+      instances: { startInSec: startInSec + index, endInSec: startInSec + index + 1 },
+    })),
+  };
+}
+
+/** Dana's three sentences, 0-3, 3-6 and 6-9 seconds. */
+export const danaSentences = (from = 0, firstId = 1) => [
+  spokenSentence(firstId, "Dana", "One first here", from),
+  spokenSentence(firstId + 1, "Dana", "Two second here", from + 3),
+  spokenSentence(firstId + 2, "Dana", "Three third here", from + 6),
+];
+
+/** Places the cursor `offset` letters into the first sentence whose text is `text`, or selects up to `toText` at `toOffset`. */
+export function placeCursor(state: EditorState, text: string, offset = 0, toText?: string, toOffset = 0): EditorState {
+  const find = (wanted: string) => {
+    let found = -1;
+    state.doc.descendants((node, pos) => {
+      if (found === -1 && node.type.name === "sentence" && node.textContent === wanted) found = pos + 1;
+      return found === -1;
+    });
+    if (found === -1) throw new Error(`no sentence "${wanted}"`);
+    return found;
+  };
+  const from = find(text) + offset;
+  const to = toText === undefined ? from : find(toText) + toOffset;
+  return state.apply(state.tr.setSelection(TextSelection.create(state.doc, from, to)));
+}
+
+/** Presses a key in a view of the state, through the plugins in their order, as the browser would. */
+export function pressKey(state: EditorState, key: string, init: KeyboardEventInit = {}) {
+  const view = new EditorView(document.createElement("div"), { state });
+  const event = new KeyboardEvent("keydown", { key, cancelable: true, ...init });
+  view.someProp("handleKeyDown", (handle) => handle(view, event));
+  return { state: view.state, view };
+}
+
+/** Each paragraph as its speaker and the text of its sentences. */
+export function paragraphTexts(state: EditorState): Array<[string, string[]]> {
+  const out: Array<[string, string[]]> = [];
+  state.doc.forEach((paragraph) => {
+    const sentences: string[] = [];
+    paragraph.descendants((node) => {
+      if (node.type.name === "sentence") sentences.push(node.textContent);
+      return node.type.name !== "sentence";
+    });
+    out.push([String(paragraph.attrs.speakerId), sentences]);
+  });
+  return out;
 }

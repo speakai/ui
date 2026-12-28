@@ -74,6 +74,7 @@ Follow these steps **every time** a new component is added to `src/components/`:
 
 - `MediaPlayer` and `useMediaSync` live at `./media` (via `src/media.ts`) — they require prosemirror peer deps.
 - `TranscriptView` lives at `./transcript` (via `src/transcript.ts`).
+- `ConfidenceMenu` lives at `./transcript` (via `src/transcript.ts`).
 - `cn` utility lives at `./cn` (via `src/entries/cn.ts`).
 
 ### Key files

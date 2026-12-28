@@ -110,7 +110,7 @@ const alwaysInclude = [
   "sm:w-80", "sm:w-[420px]", "sm:w-[500px]", "sm:w-[640px]", "w-full",
   "sm:max-w-sm", "sm:items-end", "sm:p-6",
   "border-l-4",
-  "-mx-1", "[scrollbar-width:thin]", "after:content-['']", "w-[85%]",
+  "-mx-1", "text-[11px]", "[scrollbar-width:thin]", "after:content-['']", "w-[85%]",
   "sm:w-[calc((100%-1rem)/2.3)]", "lg:w-[calc((100%-3rem)/3.4)]",
 ];
 

@@ -7,6 +7,8 @@ export default defineConfig({
     "src/index.ts",
     "src/media.ts",
     "src/transcript.ts",
+    "src/transcript-editor.ts",
+    "src/transcript-utils.ts",
     // Per-component entries
     "src/entries/accordion.ts",
     "src/entries/auth-card.ts",
@@ -74,6 +76,7 @@ export default defineConfig({
   onSuccess: async () => {
     // Copy CSS
     copyFileSync("src/styles/globals.css", "dist/styles.css");
+    copyFileSync("src/styles/transcript.css", "dist/transcript.css");
 
     // Prepend "use client" to all JS/MJS files in dist (recursively)
     function prependUseClient(dir: string) {
